@@ -10,6 +10,8 @@ import logging
 import ipaddress
 import requests
 
+import phonetics
+
 logger = logging.getLogger(__name__)
 
 OLLAMA_HOST = os.environ.get('OLLAMA_HOST', 'http://host.docker.internal:11434')
@@ -637,7 +639,7 @@ class LLMManager:
             return {'success': False, 'error': str(e)}
 
     @staticmethod
-    def translate(text, target_language, provider, model, api_key=None, custom_config=None, ai_auto_correct=True, context=None, glossary_terms=None):
+    def translate(text, target_language, provider, model, api_key=None, custom_config=None, ai_auto_correct=True, context=None, glossary_terms=None, source_language=None, include_phonetics=False):
         instructions = [
             "1. **Preserve Structure:** Maintain all original formatting, line breaks, paragraphs, and spacing",
         ]
@@ -708,10 +710,12 @@ class LLMManager:
 {context_block}
 {glossary_block}
 **Output Requirements:**
-- Output ONLY the translated text
-- Do NOT add explanations, notes, or meta-commentary
-- Do NOT prefix with phrases like "Here is the translation" or "Translation:"
-- Do NOT include thinking tags or reasoning blocks
+{chr(10).join(phonetics.prompt_rules()) if include_phonetics else chr(10).join([
+    '- Output ONLY the translated text',
+    '- Do NOT add explanations, notes, or meta-commentary',
+    '- Do NOT prefix with phrases like "Here is the translation" or "Translation:"',
+    '- Do NOT include thinking tags or reasoning blocks',
+])}
 
 **Quality Standards:**
 - Ensure the translation is complete and not truncated
@@ -722,4 +726,57 @@ class LLMManager:
             {'role': 'system', 'content': system_prompt},
             {'role': 'user', 'content': text},
         ]
-        return LLMManager.chat(provider, messages, model, api_key, custom_config, temperature=0.3, max_tokens=4096)
+        result = LLMManager.chat(provider, messages, model, api_key, custom_config,
+                                 temperature=0.3, max_tokens=4096)
+
+        # Gemma-family models served by llama.cpp have no system role, and a long
+        # instruction block sometimes gets echoed back instead of translated
+        # (TranslateGemma does this). Retry once with the instruction folded into
+        # a single user turn, which is the shape those models actually expect.
+        if result.get('success') and LLMManager._looks_like_prompt_echo(result.get('content')):
+            compact_lines = [
+                f"Translate from {source_language or 'the source language'} to {target_language}.",
+                ('Reply with the translation first. If either text uses non-Latin characters, '
+                 'add lines "Pronunciation: <Latin-letter reading>" for the translation and '
+                 '"Source pronunciation: <Latin-letter reading>" for the source, with no other '
+                 'notes. Use Hepburn romaji for Japanese including Kanji, and Hanyu Pinyin with '
+                 'tone marks for Chinese.'
+                 if include_phonetics
+                 else 'Reply with the translation only, no notes or quotes.'),
+            ]
+            if glossary_terms:
+                for item in glossary_terms[:40]:
+                    src = (item.get('source_term') or '').strip()
+                    tgt = (item.get('target_term') or '').strip()
+                    if src and tgt:
+                        compact_lines.append(f'- "{src}" must be translated as "{tgt}"')
+            compact = '\n'.join(compact_lines) + '\n\n' + text
+            retry = LLMManager.chat(
+                provider, [{'role': 'user', 'content': compact}], model,
+                api_key, custom_config, temperature=0.2, max_tokens=4096,
+            )
+            if (retry.get('success') and retry.get('content')
+                    and not LLMManager._looks_like_prompt_echo(retry['content'])):
+                retry['prompt_style'] = 'compact'
+                result = retry
+        if include_phonetics and result.get('success'):
+            text_out, translated_phonetic, source_phonetic = phonetics.split_phonetic_lines(
+                result.get('content', '')
+            )
+            if text_out:
+                result['content'] = text_out
+            if translated_phonetic:
+                result['translated_phonetic'] = translated_phonetic
+            if source_phonetic:
+                result['source_phonetic'] = source_phonetic
+        return result
+
+    @staticmethod
+    def _looks_like_prompt_echo(text):
+        """True when the model repeated the instructions instead of translating."""
+        if not text:
+            return False
+        lowered = text.lower()
+        markers = ('you are an expert translator', '**your task:**',
+                   'output requirements', 'quality standards', 'critical instructions')
+        return any(marker in lowered for marker in markers)

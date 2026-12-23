@@ -18,7 +18,7 @@ echo "SECRETS=$(openssl rand -hex 32)" >> .env
 ```
 
 If you leave `SECRET_KEY`/`SECRETS` unset, the container entrypoint generates
-them and persists them to `/data/.secrets` (reused on restart) — so a restart no
+them and persists them to `/data/.secrets` (reused on restart) – so a restart no
 longer invalidates encrypted user API keys or login sessions. For production you
 should still set them explicitly, and ensure `/data/.secrets` is included in your
 backups.
@@ -80,7 +80,7 @@ BASE_URL=https://translate.example.com python -m pytest tests -v
   before launching the app. For a fresh clone on Linux, ensure the host `./data`
   directory is writable or owned by uid 1000.
 - `SECRET_KEY`/`SECRETS` (and the Fernet-encrypted user API keys they protect)
-  are tied to `/data/.secrets` — back it up together with `./data`.
+  are tied to `/data/.secrets` – back it up together with `./data`.
 - A `HEALTHCHECK` hits `/health`; orchestrators can auto-restart on failure.
 - Offline/air-gapped: keep cloud LLM keys and `GOOGLE_ANALYTICS_KEY` unset;
   translation uses LibreTranslate and STT uses local Whisper.

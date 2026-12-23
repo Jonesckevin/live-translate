@@ -7,12 +7,13 @@ Live Translate is self-hosted software. The operator who deploys it is the data 
 ## Data the application processes
 
 - **Translation input/output**: text and (optionally) audio you submit fortranslation or transcription. This is processed to provide the service and maybe persisted in session transcripts if you save a session.
+- **Session AI outputs**: when requested, saved session text is sent to the selected AI provider to create a summary or a cleaned export. Generated output is returned for download and does not replace the stored transcript. WebLLM processes this text in your browser.
 - **Account data** (only when authentication is enabled): username, an optional email, and a bcrypt password hash. Passwords are never stored in plaintext.
 - **Operational logs**: request metadata (timestamps, IP address, request IDs) used for debugging and security. Logs may contain translated text.
 
 ## Third-party processors
 
-- **LLM / STT providers** (optional, opt-in): if you choose a cloud provider,your input text/audio is sent to that provider under their terms. Offline mode(LibreTranslate + local Whisper) keeps processing on your server.
+- **LLM / STT providers** (optional, opt-in): if you choose a cloud provider,your input text/audio and session text submitted for AI summaries or clean exports are sent to that provider under their terms. Browser-based WebLLM runs locally in the browser; offline mode with local providers keeps processing on your server.
 - **Google Analytics** (optional, off by default): enabled only if the operator sets `GOOGLE_ANALYTICS_KEY`. When enabled, aggregate page-view analytics arecollected with IP anonymization enabled; user content is never sent to analytics.
 
 ## Data storage

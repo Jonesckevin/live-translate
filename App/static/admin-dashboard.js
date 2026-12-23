@@ -221,11 +221,11 @@
 
       
       document.getElementById('sdOwnerDisplay').textContent =
-        s.owner_username ? (s.owner_username + ' (' + (s.owner_id || '') + ')') : '— anonymous';
+        s.owner_username ? (s.owner_username + ' (' + (s.owner_id || '') + ')') : '– anonymous';
 
       
       var sel = document.getElementById('sdOwnerSelect');
-      sel.innerHTML = '<option value="">(no owner — anonymous)</option>';
+      sel.innerHTML = '<option value="">(no owner – anonymous)</option>';
       _users.forEach(function (u) {
         var opt = document.createElement('option');
         opt.value = u.user_id;

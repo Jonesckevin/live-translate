@@ -48,6 +48,8 @@ DEFAULT_SETTINGS = {
     'context_enabled': True,
     'context_max_items': 6,
     'context_max_chars': 1200,
+    # Optional Latin-letter pronunciation lines for non-Latin scripts.
+    'show_phonetics': False,
     # 'prompt' injects terminology into the LLM prompt (better fluency),
     # 'substitute' pre-replaces terms, 'both' does both.
     'glossary_mode': 'prompt',
@@ -57,6 +59,9 @@ DEFAULT_SETTINGS = {
     'speaker_left_name': 'Speaker 1',
     'speaker_right_name': 'Speaker 2',
     'stt_diarization': False,
+    # Extra languages shown on the Presentation Mode board for each speaker.
+    # The opposite panel's language is always the primary card and is not listed.
+    'presentation_targets': {'left': [], 'right': []},
 }
 
 def _ensure_file():

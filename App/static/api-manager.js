@@ -7,6 +7,7 @@
             this.providers = {
                 ollama: { name: 'Ollama', type: 'local', requiresKey: false },
                 lmstudio: { name: 'LM Studio', type: 'local', requiresKey: false },
+                webllm: { name: 'WebLLM (in-browser)', type: 'local', requiresKey: false },
                 openai: { name: 'OpenAI', type: 'cloud', requiresKey: true },
                 anthropic: { name: 'Anthropic', type: 'cloud', requiresKey: true },
                 gemini: { name: 'Google Gemini', type: 'cloud', requiresKey: true },

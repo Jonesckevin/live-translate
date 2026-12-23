@@ -7,7 +7,7 @@ published container image.
 
 ## Reporting a Vulnerability
 
-Please report suspected vulnerabilities **privately** — do not open a public
+Please report suspected vulnerabilities **privately** – do not open a public
 issue for security problems.
 
 1. Use GitHub's **"Report a vulnerability"** (Security → Advisories) on the
@@ -21,7 +21,7 @@ issue for security problems.
 - Never commit real credentials. `.env` is git-ignored; use `.env.example` as a
   template and provide secrets via environment variables or a secrets manager.
 - If a credential is ever committed or pushed, treat it as **compromised** and
-  rotate it at the provider immediately — removing it from files does not undo
+  rotate it at the provider immediately – removing it from files does not undo
   prior exposure (git history and any pushed image retain it).
 
 ## Hardening Checklist (operators)

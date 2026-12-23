@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Translate — Admin</title>
+  <title>Live Translate – Admin</title>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}" />
   <link rel="stylesheet" href="/static/admin-dashboard.css?v={{ asset_version }}" />
 </head>
@@ -11,8 +11,9 @@
   <header class="admin-topbar">
     <div class="admin-brand">
       <span class="admin-logo">LT</span>
-      <span>Live Translate — Admin</span>
+      <span>Live Translate – Admin</span>
     </div>
+    <div class="ui-language-picker" data-ui-language-picker></div>
     <div class="admin-topbar-right" id="topbarRight" style="display:none;">
       <span class="admin-user"><span data-icon="users" data-icon-size="14"></span> <b id="whoami"></b></span>
       <a class="btn-secondary" href="/"><span data-icon="back"></span> Back to app</a>
@@ -124,7 +125,7 @@
               <label class="sd-label" style="margin-top:8px;">Reassign owner</label>
               <div class="sd-row">
                 <select id="sdOwnerSelect" class="auth-input sd-input">
-                  <option value="">(no owner — anonymous)</option>
+                  <option value="">(no owner – anonymous)</option>
                 </select>
                 <button class="btn-primary" id="sdSaveOwner" type="button">Reassign</button>
               </div>
@@ -143,6 +144,8 @@
   </main>
 
   <script src="/static/icons.js?v={{ asset_version }}"></script>
+  <script src="/static/i18n-data.js?v={{ asset_version }}"></script>
+  <script src="/static/i18n.js?v={{ asset_version }}"></script>
   <script src="/static/admin-dashboard.js?v={{ asset_version }}"></script>
 </body>
 </html>

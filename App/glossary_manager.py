@@ -333,8 +333,8 @@ def get_entries_for(source_lang, target_lang):
 def get_context_entries_for(source_lang, target_lang, limit=40):
     """Return structured terminology for LLM prompt injection.
 
-    Unlike get_entries_for() — a flat {source: target} map used for placeholder
-    substitution — this keeps the concept metadata (part of speech,
+    Unlike get_entries_for() – a flat {source: target} map used for placeholder
+    substitution – this keeps the concept metadata (part of speech,
     description, example sentence, usage note) and any prohibited renderings,
     so the model can apply a term with its intended meaning instead of blindly
     swapping strings.

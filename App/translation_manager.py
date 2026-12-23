@@ -134,24 +134,30 @@ class TranslationManager:
             return {'success': False, 'error': str(e), 'engine': 'libretranslate'}
 
     @staticmethod
-    def translate_llm(text, source_lang, target_lang, provider, model, api_key=None, custom_config=None, ai_auto_correct=True, context=None, glossary_terms=None):
+    def translate_llm(text, source_lang, target_lang, provider, model, api_key=None, custom_config=None, ai_auto_correct=True, context=None, glossary_terms=None, include_phonetics=False):
         """Translate using an LLM provider."""
         # Convert language code to full language name for LLM
         lang_label = _get_language_name(target_lang)
-        result = LLMManager.translate(text, lang_label, provider, model, api_key, custom_config, ai_auto_correct, context=context, glossary_terms=glossary_terms)
+        source_label = _get_language_name(source_lang) if source_lang and source_lang != 'auto' else ''
+        result = LLMManager.translate(text, lang_label, provider, model, api_key, custom_config, ai_auto_correct, context=context, glossary_terms=glossary_terms, source_language=source_label, include_phonetics=include_phonetics)
         if result.get('success'):
-            return {
+            payload = {
                 'success': True,
                 'translated_text': result['content'],
                 'engine': f'llm:{provider}',
             }
+            if result.get('translated_phonetic'):
+                payload['translated_phonetic'] = result['translated_phonetic']
+            if result.get('source_phonetic'):
+                payload['source_phonetic'] = result['source_phonetic']
+            return payload
         return {'success': False, 'error': result.get('error', 'LLM translation failed'), 'engine': f'llm:{provider}'}
 
     @staticmethod
     def translate(text, source_lang, target_lang, engine='libretranslate',
                   provider=None, model=None, api_key=None, custom_config=None,
                   glossary=None, timeout=30, ai_auto_correct=True, context=None,
-                  glossary_terms=None, glossary_mode='prompt'):
+                  glossary_terms=None, glossary_mode='prompt', include_phonetics=False):
         """
         Unified translation entry point.
         engine: 'libretranslate' or 'llm'
@@ -189,7 +195,8 @@ class TranslationManager:
             logger.debug(f"Using LLM engine: provider={provider}, model={model}")
             result = TranslationManager.translate_llm(
                 processed_text, source_lang, target_lang, provider, model, api_key, custom_config,
-                ai_auto_correct, context, glossary_terms if inject_terms else None
+                ai_auto_correct, context, glossary_terms if inject_terms else None,
+                include_phonetics=include_phonetics,
             )
         else:
             logger.error(f"Unknown engine: {engine}")

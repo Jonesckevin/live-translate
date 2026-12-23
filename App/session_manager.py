@@ -122,6 +122,67 @@ def add_message(session_id, message):
         return data
 
 
+def update_message(session_id, index, **fields):
+    """Change one message in a session. Returns the session, or None on no match.
+
+    Only the fields given are touched, so an edit cannot silently drop the
+    language or engine metadata the transcript relies on.
+    """
+    if not _is_safe_id(session_id):
+        logger.warning("Rejected unsafe session id in update_message")
+        return None
+    allowed = {
+        "source_text", "translated_text", "source_lang", "target_lang",
+        "source_phonetic", "translated_phonetic",
+    }
+    updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
+    if not updates:
+        return None
+    with _session_lock:
+        fpath = os.path.join(SESSION_DIR, f"{session_id}.json")
+        if not os.path.exists(fpath):
+            return None
+        with open(fpath, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        messages = data.get('messages') or []
+        if not (0 <= index < len(messages)):
+            return None
+        message = messages[index]
+        if "source_text" in updates and "source_phonetic" not in updates:
+            message.pop("source_phonetic", None)
+        if "translated_text" in updates and "translated_phonetic" not in updates:
+            message.pop("translated_phonetic", None)
+        message.update(updates)
+        data['updated_at'] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
+        _atomic_write_json(fpath, data)
+        logger.info(f"Message {index} edited in session {session_id}")
+        return data
+
+
+def delete_message(session_id, index):
+    """Remove one message and return the session, or None when out of range."""
+    if not _is_safe_id(session_id):
+        logger.warning("Rejected unsafe session id in delete_message")
+        return None
+    with _session_lock:
+        fpath = os.path.join(SESSION_DIR, f"{session_id}.json")
+        if not os.path.exists(fpath):
+            return None
+        with open(fpath, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        messages = data.get('messages') or []
+        if not (0 <= index < len(messages)):
+            return None
+        removed = messages.pop(index)
+        data['messages'] = messages
+        data['updated_at'] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
+        _atomic_write_json(fpath, data)
+        logger.info(
+            f"Message {index} deleted from session {session_id} "
+            f"({str(removed.get('source_text', ''))[:30]!r})")
+        return data
+
+
 def set_recording(session_id, recording_filename):
     """Attach (or clear, when None) a recording filename to a session."""
     if not _is_safe_id(session_id):

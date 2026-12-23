@@ -22,6 +22,11 @@ const PRECACHE_URLS = [
   '/',
   '/static/style.css?v=__ASSET_VERSION__',
   '/static/icons.js?v=__ASSET_VERSION__',
+  '/static/i18n-data.js?v=__ASSET_VERSION__',
+  '/static/i18n.js?v=__ASSET_VERSION__',
+  '/static/phonetics-kanji.js?v=__ASSET_VERSION__',
+  '/static/phonetics.js?v=__ASSET_VERSION__',
+  '/static/pwa.js?v=__ASSET_VERSION__',
   '/static/app.js?v=__ASSET_VERSION__',
   '/static/socket.io.min.js?v=__ASSET_VERSION__',
   '/static/api-manager.js?v=__ASSET_VERSION__',
@@ -29,22 +34,38 @@ const PRECACHE_URLS = [
   '/static/keyboard-manager.js?v=__ASSET_VERSION__',
   '/static/live-view.js?v=__ASSET_VERSION__',
   '/static/speech-manager.js?v=__ASSET_VERSION__',
+  // The WebLLM wrapper is small and always loaded; the ~6 MB runtime under
+  // /static/vendor/webllm/ is cached on first use instead, so users who never
+  // choose the in-browser provider do not pay for it.
+  '/static/webllm.js?v=__ASSET_VERSION__',
   '/static/manifest.json?v=__ASSET_VERSION__',
+  '/static/icons/apple-touch-icon.png?v=__ASSET_VERSION__',
   '/static/icons/icon-192.png?v=__ASSET_VERSION__',
   '/static/icons/icon-512.png?v=__ASSET_VERSION__',
   '/static/icons/icon-maskable-512.png?v=__ASSET_VERSION__',
 ];
 
 // Requests to these path prefixes must never be served from cache.
-const NETWORK_ONLY_PREFIXES = ['/api/', '/socket.io/', '/auth/'];
+// /webllm-models/ holds locally hosted WebLLM weights: WebLLM caches them in
+// its own Cache Storage, and intercepting them here would duplicate multi-GB
+// shards in the app-shell cache.
+const NETWORK_ONLY_PREFIXES = ['/api/', '/socket.io/', '/auth/', '/sw.js', '/webllm-models/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting())
   );
+});
+
+// The page's pwa.js shows an "Update app" action when a new worker is waiting
+// and asks it to take over via this message, then reloads on controllerchange.
+// Keeping the new worker waiting avoids reloading a conversation mid-session.
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {

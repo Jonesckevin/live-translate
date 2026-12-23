@@ -38,6 +38,7 @@ services:
       WHISPER_USE_GPU: ${WHISPER_USE_GPU:-false}                    # Use GPU for faster transcription (requires NVIDIA CUDA)
       WHISPER_MODEL_DIR: ${WHISPER_MODEL_DIR:-/data/whisper-model}  # Cache directory for downloaded models
       WHISPER_PRELOAD_ON_STARTUP: ${WHISPER_PRELOAD_ON_STARTUP:-true} # Pre-load model on container start (faster first use)
+      WEBLLM_MODEL_DIR: ${WEBLLM_MODEL_DIR:-/data/webllm-models}  # Local WebLLM model folders served to browsers (offline hosting)
       STT_DIARIZATION_ENABLED: ${STT_DIARIZATION_ENABLED:-false}   # Attribute speakers in session recordings via a diarizing STT model; not needed for live 2-panel use
       
       ## == Translation Engine ==
@@ -80,6 +81,10 @@ services:
       SOCKETIO_PING_TIMEOUT: ${SOCKETIO_PING_TIMEOUT:-60}          # Client ping timeout in seconds
       SOCKETIO_PING_INTERVAL: ${SOCKETIO_PING_INTERVAL:-25}        # Server ping interval in seconds
       
+      ## == PWA / Offline App Updates ==
+      PWA_UPDATE_CHECK_MINUTES: ${PWA_UPDATE_CHECK_MINUTES:-15}     # How often an installed PWA checks this server for a new app shell
+      ASSET_VERSION: ${ASSET_VERSION:-}                            # Optional override; empty uses the image's built-in cache-busting version
+
       ## == Feature Flags ==
       ALLOW_CLIENT_API_KEYS: ${ALLOW_CLIENT_API_KEYS:-true}        # Allow users to provide their own API keys
     ports:

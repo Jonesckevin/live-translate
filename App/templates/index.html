@@ -2,10 +2,12 @@
 <html lang="en" data-lt-require-auth="{{ 'true' if require_auth else 'false' }}"{% if join_code %} data-lt-join-code="{{ join_code | e }}"{% endif %}>
 <head>
     <meta charset="UTF-8">
+    <meta name="lt-asset-version" content="{{ asset_version }}">
+    <meta name="lt-pwa-update-check" content="{{ pwa_update_check_minutes }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Live Translate</title>
     <meta name="description" content="Self-hosted real-time translation: dual-panel conversation, speech-to-text, glossaries, and multi-provider LLM support.">
-    <meta name="theme-color" content="#0f1117">
+    <meta name="theme-color" content="#171b24">
     <meta name="color-scheme" content="dark">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -41,7 +43,7 @@
                                 <stop offset="100%" style="stop-color:#a78bfa"/>
                             </linearGradient>
                         </defs>
-                        <rect width="100" height="100" rx="14" fill="#0f1117"/>
+                        <rect width="100" height="100" rx="14" fill="#171b24"/>
                         <text x="50" y="70" font-family="Arial, sans-serif" font-size="55" font-weight="bold" text-anchor="middle" fill="url(#logoGradient)">LT</text>
                     </svg>
                     <img class="title-logo-custom" id="customTitleLogo" alt="Custom app logo" style="display:none;" />
@@ -52,6 +54,7 @@
             <span class="app-subtitle"></span>
         </div>
         <div class="header-right">
+            <div class="ui-language-picker" data-ui-language-picker></div>
             <button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle menu" aria-expanded="false" aria-controls="headerMenu" title="Menu"><span data-icon="menu" data-icon-size="20"></span></button>
             <nav class="header-menu" id="headerMenu" aria-label="Main menu">
                 <label class="header-toggle">
@@ -62,6 +65,8 @@
                 <button class="btn-secondary" id="openPresentationMode" title="Present the translated output on a fullscreen display for a wider audience"><span data-icon="present"></span> Present</button>
                 <button class="btn-secondary" id="openGlossaryModal" title="View the glossary"><span data-icon="book"></span> Glossary</button>
                 <button class="btn-secondary" id="openSettingsModal"><span data-icon="settings"></span> Settings</button>
+                <button class="btn-secondary" id="pwaInstallBtn" type="button" hidden title="Install Live Translate as an app. Works offline and updates from this server when reachable." aria-label="Install Live Translate app"><span data-icon="download"></span> Install app</button>
+                <button class="btn-secondary" id="pwaUpdateBtn" type="button" hidden title="A newer version is available from this server – click to update." aria-label="Update Live Translate app"><span data-icon="refresh"></span> Update app</button>
             </nav>
         </div>
     </header>
@@ -173,8 +178,9 @@
                     </div>
                     <div class="session-actions">
                         <button class="btn-secondary" id="renameSession">Rename</button>
-                        <button class="btn-secondary" id="exportSession">Export</button>
-                        <button class="btn-secondary" id="transcriptSession">Transcript</button>
+                        <button class="btn-secondary" id="exportSession" title="Export the original session messages">Export Raw</button>
+                        <button class="btn-secondary" id="transcriptSession" title="Download the original transcript">Raw Transcript</button>
+                        <button class="btn-secondary" id="cleanTranscriptSession">Clean Transcript</button>
                         <button class="btn-secondary" id="summarySession">Summary</button>
                         <button class="btn-secondary" id="sessionLiveViewBtn"><span data-icon="link"></span> Live View</button>
                         <button class="btn-danger" id="deleteSession">Delete</button>
@@ -241,6 +247,17 @@
                     <span class="settings-reset-info">This will reset all your preferences, API keys, and voice settings.</span>
                 </div>
 
+                <div class="settings-card settings-card-language">
+                    <div class="section-title-inline section-title-card">
+                        <h3>Interface Language</h3>
+                    </div>
+                    <p class="settings-desc">Choose the language used for buttons, menus, and settings.</p>
+                    <div class="setting-row">
+                        <label>Language</label>
+                        <div class="ui-language-picker" data-ui-language-picker></div>
+                    </div>
+                </div>
+
                 
                 <div class="settings-card">
                     <div class="section-title-inline section-title-card">
@@ -268,6 +285,71 @@
                         <label>Model</label>
                         <select id="convModel"></select>
                     </div>
+                    <div class="webllm-panel" id="webllmPanel" style="display:none;">
+                        <div class="webllm-head">
+                            <span class="webllm-title">In-browser model</span>
+                            <span class="webllm-badge" id="webllmSupport">checking WebGPU…</span>
+                        </div>
+                        <p class="settings-help-inline" id="webllmHint">
+                            Runs on this machine's GPU. The model downloads once into this browser and is
+                            reused offline afterwards; nothing is sent to a server.
+                        </p>
+                        <div class="webllm-actions">
+                            <span class="webllm-state" id="webllmModelState">Not downloaded</span>
+                            <button class="btn-secondary" id="webllmDownload" type="button">Download &amp; load</button>
+                            <button class="btn-secondary" id="webllmUnload" type="button">Unload</button>
+                            <button class="btn-secondary" id="webllmDelete" type="button">Delete download</button>
+                        </div>
+                        <div class="webllm-progress" id="webllmProgressWrap" hidden>
+                            <div class="webllm-progress-bar" id="webllmProgressBar"></div>
+                        </div>
+                        <p class="settings-help-inline" id="webllmProgressText"></p>
+                    </div>
+                    <div class="webllm-panel ollama-panel" id="ollamaPanel" style="display:none;">
+                        <div class="webllm-head">
+                            <span class="webllm-title">Local Ollama</span>
+                            <span class="webllm-badge" id="ollamaBadge">checking…</span>
+                        </div>
+                        <p class="settings-help-inline" id="ollamaInfo">
+                            Runs on this machine. Pick a model, download it once, and the app keeps the
+                            backend running with that model loaded.
+                        </p>
+                        <div class="webllm-actions">
+                            <span class="webllm-state" id="ollamaModelState">Checking…</span>
+                            <button class="btn-secondary" id="ollamaStart" type="button">Start &amp; load model</button>
+                            <button class="btn-secondary" id="ollamaPull" type="button">Download model</button>
+                            <button class="btn-secondary" id="ollamaRemove" type="button">Delete download</button>
+                        </div>
+                        <div class="webllm-progress" id="ollamaProgressWrap" hidden>
+                            <div class="webllm-progress-bar" id="ollamaProgressBar"></div>
+                        </div>
+                        <p class="settings-help-inline" id="ollamaProgressText"></p>
+                    </div>
+                    <div class="webllm-panel" id="ggufPanel" style="display:none;">
+                        <div class="webllm-head">
+                            <span class="webllm-title">llama.cpp (GGUF)</span>
+                            <span class="webllm-badge" id="ggufBadge">checking…</span>
+                        </div>
+                        <p class="settings-help-inline" id="ggufInfo">
+                            Downloaded models run on the bundled llama-server; the LM Studio provider
+                            above talks to it. Files are kept in the app's data folder.
+                        </p>
+                        <div class="setting-row gguf-model-row">
+                            <label for="ggufModel">GGUF file</label>
+                            <select id="ggufModel"></select>
+                        </div>
+                        <div class="webllm-actions">
+                            <span class="webllm-state" id="ggufModelState">Checking…</span>
+                            <button class="btn-secondary" id="ggufDownload" type="button">Download model</button>
+                            <button class="btn-secondary" id="ggufStart" type="button">Use this model</button>
+                            <button class="btn-secondary" id="ggufStop" type="button">Stop server</button>
+                            <button class="btn-secondary" id="ggufDelete" type="button">Delete file</button>
+                        </div>
+                        <div class="webllm-progress" id="ggufProgressWrap" hidden>
+                            <div class="webllm-progress-bar" id="ggufProgressBar"></div>
+                        </div>
+                        <p class="settings-help-inline" id="ggufProgressText"></p>
+                    </div>
                     <div class="setting-row">
                         <label for="liveTranslationMode" title="Stream: translate words live as they are spoken, then replace them with the accurate full translation when the utterance finishes. Post: wait for the whole utterance, then translate once (fewer requests, more accurate).">Live Translation Mode</label>
                         <select id="liveTranslationMode" title="Stream: live word-by-word, corrected in place when the utterance ends. Post: translate only after a full utterance (fewer requests, more accurate).">
@@ -276,7 +358,7 @@
                         </select>
                     </div>
                     <div class="setting-row">
-                        <label for="interimDebounceLeft" title="Left speaker: how long to wait after the last spoken word before sending the interim translation. Shorter = words appear faster (good for slower speakers / a very live feel). Longer = words batch into larger phrases (fewer updates, good for fast speakers).">Live Translation Wait — Left</label>
+                        <label for="interimDebounceLeft" title="Left speaker: how long to wait after the last spoken word before sending the interim translation. Shorter = words appear faster (good for slower speakers / a very live feel). Longer = words batch into larger phrases (fewer updates, good for fast speakers).">Live Translation Wait – Left</label>
                         <select id="interimDebounceLeft" title="Left speaker interim translation delay. Fast: each word appears almost immediately. Balanced: batches a few words. Relaxed: waits for a longer phrase (fewer, more stable updates).">
                             <option value="60">Very fast (each word)</option>
                             <option value="120">Fast (recommended)</option>
@@ -285,7 +367,7 @@
                         </select>
                     </div>
                     <div class="setting-row">
-                        <label for="interimDebounceRight" title="Right speaker: how long to wait after the last spoken word before sending the interim translation. Shorter = words appear faster (good for slower speakers / a very live feel). Longer = words batch into larger phrases (fewer updates, good for fast speakers).">Live Translation Wait — Right</label>
+                        <label for="interimDebounceRight" title="Right speaker: how long to wait after the last spoken word before sending the interim translation. Shorter = words appear faster (good for slower speakers / a very live feel). Longer = words batch into larger phrases (fewer updates, good for fast speakers).">Live Translation Wait – Right</label>
                         <select id="interimDebounceRight" title="Right speaker interim translation delay. Fast: each word appears almost immediately. Balanced: batches a few words. Relaxed: waits for a longer phrase (fewer, more stable updates).">
                             <option value="60">Very fast (each word)</option>
                             <option value="120">Fast (recommended)</option>
@@ -294,8 +376,12 @@
                         </select>
                     </div>
                     <div class="setting-row">
-                        <label for="contextEnabled" title="Send the last few translated turns to the LLM so it can resolve pronouns and hold terminology across a conversation. AI / LLM engines only — LibreTranslate is stateless. Memory is cleared when you switch sessions.">Conversation memory</label>
+                        <label for="contextEnabled" title="Send the last few translated turns to the LLM so it can resolve pronouns and hold terminology across a conversation. AI / LLM engines only – LibreTranslate is stateless. Memory is cleared when you switch sessions.">Conversation memory</label>
                         <input type="checkbox" id="contextEnabled" />
+                    </div>
+                    <div class="setting-row">
+                        <label for="showPhonetics" title="Show a Latin-letter pronunciation guide (romaji, pinyin, romanization) under messages in languages that need it, such as Japanese, Chinese, Korean, Russian or Arabic. AI / LLM providers generate it with the translation; Japanese Kanji and kana (romaji), Chinese (pinyin), Korean, Cyrillic and Greek also have an offline fallback.">Pronunciation guide</label>
+                        <input type="checkbox" id="showPhonetics" />
                     </div>
                     <div class="setting-row">
                         <label for="contextMaxItems" title="How many recent turns to remember. More turns means better continuity but a longer prompt (slower and more tokens per request).">Remembered turns</label>
@@ -315,7 +401,7 @@
                             <option value="both">Both</option>
                         </select>
                     </div>
-                    <p class="settings-help-inline">Conversation memory and glossary handling apply to AI / LLM engines. LibreTranslate is stateless and uses term substitution only.</p>
+                    <p class="settings-help-inline">Conversation memory and glossary handling apply to AI / LLM engines. LibreTranslate is stateless and uses term substitution only. Pronunciation guides are generated with AI / LLM translations, with a local fallback for Japanese kana, Korean, Cyrillic and Greek.</p>
                 </div>
 
                 
@@ -407,7 +493,7 @@
                         <input type="text" id="speakerRightName" maxlength="60" placeholder="Speaker 2" />
                     </div>
                     <div class="setting-row">
-                        <label for="sttDiarization" title="Attribute speakers in a session recording using a diarizing STT model. Only needed for single-mic / mixed recordings — in a live two-panel conversation the microphone channel already identifies the speaker.">Speaker diarization for recordings</label>
+                        <label for="sttDiarization" title="Attribute speakers in a session recording using a diarizing STT model. Only needed for single-mic / mixed recordings – in a live two-panel conversation the microphone channel already identifies the speaker.">Speaker diarization for recordings</label>
                         <input type="checkbox" id="sttDiarization" />
                     </div>
                     <p class="settings-help-inline">Diarization needs a diarizing STT model (for example <code>gpt-4o-transcribe-diarize</code>) and the server flag <code>STT_DIARIZATION_ENABLED</code>. Live two-panel conversations never need it: each panel uses its own microphone, so the speaker is already known.</p>
@@ -475,15 +561,18 @@
 
     
     <div class="app-modal" id="summaryModal" aria-hidden="true">
-        <div class="app-modal-dialog" role="dialog" aria-modal="true" aria-label="Session Summary">
+        <div class="app-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="summaryModalTitle">
             <div class="app-modal-header">
                 <div class="section-title-inline">
-                    <h2>Session Summary</h2>
+                    <h2 id="summaryModalTitle">Session Summary</h2>
                 </div>
                 <button class="icon-btn" id="closeSummaryModal" title="Close"><span data-icon="close"></span></button>
             </div>
             <div class="app-modal-body">
                 <pre class="summary-content" id="summaryContent"></pre>
+                <div class="session-ai-output-actions">
+                    <button class="btn-primary" id="downloadSummaryOutput">Download</button>
+                </div>
             </div>
         </div>
     </div>
@@ -551,26 +640,32 @@
         <div class="presentation-topbar">
             <div class="presentation-topbar-left">
                 <span class="presentation-badge"><span data-icon="present"></span> Presentation Mode</span>
-                <span class="presentation-panel-label">Show translation from</span>
-                <div class="presentation-panel-buttons" role="group" aria-label="Choose which translation to present">
-                    <button class="presentation-panel-btn active" id="presentationPanelLeft" data-panel="left">Left panel</button>
-                    <button class="presentation-panel-btn" id="presentationPanelRight" data-panel="right">Right panel</button>
+                <span class="presentation-panel-label">Translate from</span>
+                <div class="presentation-panel-buttons" role="group" aria-label="Choose which speaker to present">
+                    <button class="presentation-panel-btn active" id="presentationSpeakerLeft" data-speaker="left">Left speaker</button>
+                    <button class="presentation-panel-btn" id="presentationSpeakerRight" data-speaker="right">Right speaker</button>
                 </div>
                 <button class="btn-secondary presentation-mic-btn" id="presentationMicBtn" title="Enable the microphone"><span data-icon="mic"></span> Enable Mic</button>
             </div>
             <button class="btn-secondary" id="presentationExit"><span data-icon="close"></span> Exit</button>
         </div>
+        <div class="presentation-targets" id="presentationTargets" role="group" aria-label="Languages shown on the presentation board"></div>
         <div class="presentation-content">
             <div class="presentation-lang-label" id="presentationLangLabel">Translation</div>
-            <div class="presentation-text" id="presentationText" dir="auto">Waiting for translation...</div>
+            <div class="presentation-board" id="presentationBoard" aria-live="off"></div>
         </div>
     </div>
 
     
     <script src="/static/icons.js?v={{ asset_version }}"></script>
+    <script src="/static/i18n-data.js?v={{ asset_version }}"></script>
+    <script src="/static/i18n.js?v={{ asset_version }}"></script>
+    <script src="/static/phonetics-kanji.js?v={{ asset_version }}"></script>
+    <script src="/static/phonetics.js?v={{ asset_version }}"></script>
     <script src="/static/api-manager.js?v={{ asset_version }}"></script>
     <script src="/static/speech-manager.js?v={{ asset_version }}"></script>
     <script src="/static/keyboard-manager.js?v={{ asset_version }}"></script>
+    <script src="/static/webllm.js?v={{ asset_version }}"></script>
     <script src="/static/app.js?v={{ asset_version }}"></script>
     <script src="/static/auth-widget.js?v={{ asset_version }}"></script>
 </body>

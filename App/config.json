@@ -7,7 +7,7 @@
     "translation": {
         "default_source_language": "auto",
         "default_target_language": "en",
-        "simultaneous_targets_limit": 5,
+        "simultaneous_targets_limit": 12,
         "available_languages": [
             {"code": "auto", "name": "Auto Detect", "source_only": true},
             {"code": "en", "name": "English"},
@@ -61,7 +61,108 @@
                 "default_host": "localhost",
                 "default_port": 11434,
                 "default_protocol": "http",
-                "requires_key": false
+                "requires_key": false,
+                "default_model": "aya:8b",
+                "models": [
+                    {
+                        "name": "translategemma:4b",
+                        "label": "TranslateGemma 4B",
+                        "size_gb": 3.3,
+                        "tags": ["recommended", "translation"],
+                        "note": "Purpose-built translation model from Google (55 language pairs). Best quality per gigabyte for pure translation."
+                    },
+                    {
+                        "name": "aya:8b",
+                        "label": "Aya 8B",
+                        "size_gb": 4.8,
+                        "tags": ["recommended", "multilingual"],
+                        "note": "Cohere's 23-language model with strong coverage outside English, including Japanese, Arabic and Hindi."
+                    },
+                    {
+                        "name": "aya-expanse:8b",
+                        "label": "Aya Expanse 8B",
+                        "size_gb": 5.1,
+                        "tags": ["multilingual"],
+                        "note": "Newer Aya; better instruction following and nuance than Aya 8B at a similar size."
+                    },
+                    {
+                        "name": "qwen2.5:3b",
+                        "label": "Qwen2.5 3B",
+                        "size_gb": 1.9,
+                        "tags": ["fast", "multilingual"],
+                        "note": "Fast and small. Good baseline for en / ja / zh on a laptop without a dedicated GPU."
+                    },
+                    {
+                        "name": "qwen2.5:7b",
+                        "label": "Qwen2.5 7B",
+                        "size_gb": 4.7,
+                        "tags": ["recommended", "multilingual"],
+                        "note": "Strong Asian-language quality; a good step up from 3B if you have the memory."
+                    },
+                    {
+                        "name": "qwen3:8b",
+                        "label": "Qwen3 8B",
+                        "size_gb": 5.2,
+                        "tags": ["multilingual"],
+                        "note": "Newest Qwen generation: better terminology and idioms, slightly slower."
+                    },
+                    {
+                        "name": "gemma3:4b",
+                        "label": "Gemma 3 4B",
+                        "size_gb": 3.3,
+                        "tags": ["fast"],
+                        "note": "Compact Google model with good European language coverage."
+                    },
+                    {
+                        "name": "gemma2:2b",
+                        "label": "Gemma 2 2B",
+                        "size_gb": 1.6,
+                        "tags": ["fast"],
+                        "note": "Smallest Gemma; use it to confirm the local pipeline works."
+                    },
+                    {
+                        "name": "llama3.2:3b",
+                        "label": "Llama 3.2 3B",
+                        "size_gb": 2.0,
+                        "tags": ["fast"],
+                        "note": "Quick, well-behaved instructions; good for European languages."
+                    },
+                    {
+                        "name": "llama3.1:8b",
+                        "label": "Llama 3.1 8B",
+                        "size_gb": 4.7,
+                        "tags": ["recommended"],
+                        "note": "Dependable all-rounder with excellent English and good multilingual handling."
+                    },
+                    {
+                        "name": "mistral-nemo:12b",
+                        "label": "Mistral Nemo 12B",
+                        "size_gb": 7.1,
+                        "tags": ["quality"],
+                        "note": "Higher quality for long sentences and technical vocabulary; needs about 10 GB of memory."
+                    },
+                    {
+                        "name": "phi4-mini:3.8b",
+                        "label": "Phi-4 Mini 3.8B",
+                        "size_gb": 2.5,
+                        "tags": ["fast"],
+                        "note": "Careful with terminology and formatting at a small size."
+                    },
+                    {
+                        "name": "smollm2:1.7b",
+                        "label": "SmolLM2 1.7B",
+                        "size_gb": 1.1,
+                        "tags": ["fast"],
+                        "note": "Tiny and quick; English-leaning, useful on low-memory machines."
+                    },
+                    {
+                        "name": "tinyllama:latest",
+                        "label": "TinyLlama 1.1B",
+                        "size_gb": 0.6,
+                        "tags": ["fast"],
+                        "note": "Smallest option; only really usable for a smoke test."
+                    }
+                ]
             },
             "lmstudio": {
                 "name": "LM Studio",
@@ -69,6 +170,181 @@
                 "default_port": 1234,
                 "default_protocol": "http",
                 "requires_key": false
+            },
+            "webllm": {
+                "name": "WebLLM (in-browser)",
+                "client_side": true,
+                "requires_key": false,
+                "requires_webgpu": true,
+                "default_model": "Qwen2.5-3B-Instruct-q4f16_1-MLC",
+                "models": [
+                    {
+                        "id": "Index-Translate-2B-q4f16_1-MLC",
+                        "label": "Index-Translate 2B (translation)",
+                        "size_gb": 1.0,
+                        "tags": [
+                            "translation",
+                            "recommended",
+                            "multilingual"
+                        ],
+                        "note": "Purpose-built translator covering 150 languages, including glossary, formatting and terminology constraints. Best translation quality per gigabyte; needs about 2.2 GB of GPU memory.",
+                        "model": "https://huggingface.co/chaceday/Index-Translate-2B-q4f16_1-MLC",
+                        "model_lib": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3.5-2B-q4f16_1_cs1k-webgpu.wasm",
+                        "vram_required_MB": 2245.44,
+                        "overrides": {
+                            "context_window_size": 4096,
+                            "max_history_size": 1,
+                            "conv_config": {
+                                "stop_token_ids": [
+                                    248046,
+                                    248044
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "id": "Hy-MT2-1.8B-q4f16_1-MLC",
+                        "label": "Hy-MT2 1.8B (translation)",
+                        "size_gb": 0.95,
+                        "tags": [
+                            "translation",
+                            "fast",
+                            "multilingual"
+                        ],
+                        "note": "Tencent's compact translation model. The smallest dedicated translator in the catalog; needs about 1.7 GB of GPU memory.",
+                        "model": "https://huggingface.co/chaceday/Hy-MT2-1.8B-q4f16_1-MLC",
+                        "model_lib": "https://huggingface.co/chaceday/Hy-MT2-1.8B-q4f16_1-MLC/resolve/main/libs/Hy-MT2-1.8B-q4f16_1_cs1k-webgpu.wasm",
+                        "vram_required_MB": 1700,
+                        "overrides": {
+                            "context_window_size": 4096
+                        }
+                    },
+                    {
+                        "id": "Hy-MT2-7B-q4f16_1-MLC",
+                        "label": "Hy-MT2 7B (translation)",
+                        "size_gb": 3.95,
+                        "tags": [
+                            "translation",
+                            "quality",
+                            "multilingual"
+                        ],
+                        "note": "Tencent's 7B translation model. Strong multilingual quality and instruction following; needs about 4.7 GB of GPU memory.",
+                        "model": "https://huggingface.co/chaceday/Hy-MT2-7B-q4f16_1-MLC",
+                        "model_lib": "https://huggingface.co/chaceday/Hy-MT2-7B-q4f16_1-MLC/resolve/main/libs/Hy-MT2-7B-q4f16_1_cs1k-webgpu.wasm",
+                        "vram_required_MB": 4700,
+                        "overrides": {
+                            "context_window_size": 4096
+                        }
+                    },
+                    {
+                        "id": "Index-Translate-9B-q4f16_1-MLC",
+                        "label": "Index-Translate 9B (translation)",
+                        "size_gb": 4.72,
+                        "tags": [
+                            "translation",
+                            "quality",
+                            "multilingual"
+                        ],
+                        "note": "Highest-quality dedicated translator in the catalog (150 languages; glossary, format and terminology constraints). Needs about 6.4 GB of GPU memory.",
+                        "model": "https://huggingface.co/chaceday/Index-Translate-9B-q4f16_1-MLC",
+                        "model_lib": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/Qwen3.5-9B-q4f16_1_cs1k-webgpu.wasm",
+                        "vram_required_MB": 6433.01,
+                        "overrides": {
+                            "context_window_size": 4096,
+                            "max_history_size": 1,
+                            "conv_config": {
+                                "stop_token_ids": [
+                                    248046,
+                                    248044
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        "id": "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+                        "label": "Qwen2.5 0.5B Instruct",
+                        "size_gb": 0.4,
+                        "note": "Smallest download. Runs on any WebGPU laptop; use it to try the pipeline."
+                    },
+                    {
+                        "id": "SmolLM2-360M-Instruct-q4f16_1-MLC",
+                        "label": "SmolLM2 360M Instruct",
+                        "size_gb": 0.3,
+                        "note": "Tiniest option; English-leaning and noticeably weaker."
+                    },
+                    {
+                        "id": "TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC",
+                        "label": "TinyLlama 1.1B Chat",
+                        "size_gb": 0.7,
+                        "note": "Very fast, English-centric."
+                    },
+                    {
+                        "id": "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+                        "label": "Llama 3.2 1B Instruct",
+                        "size_gb": 0.9,
+                        "note": "Fast and good at following the translation instruction. Good first choice."
+                    },
+                    {
+                        "id": "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",
+                        "label": "Qwen2.5 1.5B Instruct",
+                        "size_gb": 1.1,
+                        "note": "Strong multilingual coverage for its size, including Japanese and Chinese."
+                    },
+                    {
+                        "id": "gemma-2-2b-jpn-it-q4f16_1-MLC",
+                        "label": "Gemma 2 2B (Japanese)",
+                        "size_gb": 1.7,
+                        "note": "Tuned for Japanese; the best small option for en → ja and ja → en."
+                    },
+                    {
+                        "id": "Llama-3.2-3B-Instruct-q4f16_1-MLC",
+                        "label": "Llama 3.2 3B Instruct",
+                        "size_gb": 2.0,
+                        "note": "Recommended baseline. Good European language quality, fits 6 GB of GPU memory."
+                    },
+                    {
+                        "id": "Qwen2.5-3B-Instruct-q4f16_1-MLC",
+                        "label": "Qwen2.5 3B Instruct",
+                        "size_gb": 2.1,
+                        "note": "Recommended baseline for Asian languages and general translation."
+                    },
+                    {
+                        "id": "Phi-3.5-mini-instruct-q4f16_1-MLC",
+                        "label": "Phi-3.5 Mini Instruct",
+                        "size_gb": 2.3,
+                        "note": "Careful with terminology and long sentences."
+                    },
+                    {
+                        "id": "Phi-4-mini-instruct-q4f16_1-MLC",
+                        "label": "Phi 4 Mini Instruct",
+                        "size_gb": 2.4,
+                        "note": "Newer Phi; better reasoning, same memory footprint."
+                    },
+                    {
+                        "id": "Qwen3-4B-q4f16_1-MLC",
+                        "label": "Qwen3 4B",
+                        "size_gb": 2.5,
+                        "note": "Newer multilingual family with good instruction following."
+                    },
+                    {
+                        "id": "Qwen2.5-7B-Instruct-q4f16_1-MLC",
+                        "label": "Qwen2.5 7B Instruct",
+                        "size_gb": 4.5,
+                        "note": "Best in-browser quality for Asian languages; wants 8 GB+ of GPU memory."
+                    },
+                    {
+                        "id": "Mistral-7B-Instruct-v0.3-q4f16_1-MLC",
+                        "label": "Mistral 7B Instruct v0.3",
+                        "size_gb": 4.4,
+                        "note": "Broad language support and well-tested instruction following."
+                    },
+                    {
+                        "id": "Llama-3.1-8B-Instruct-q4f16_1-MLC",
+                        "label": "Llama 3.1 8B Instruct",
+                        "size_gb": 4.8,
+                        "note": "Highest in-browser quality; needs a strong GPU to stay live."
+                    }
+                ]
             },
             "openai": {
                 "name": "OpenAI",

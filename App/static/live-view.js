@@ -52,7 +52,28 @@
         return div.innerHTML;
     }
 
-    function appendMsg(msg) {
+    function phoneticFor(text, lang, stored) {
+        var provided = String(stored || '').trim();
+        if (provided) return provided;
+        return window.Phonetics ? window.Phonetics.forMessage(text || '', lang || '', '') : '';
+    }
+
+    function messageHtml(msg) {
+        var speakerLabel = speakerLabelFor(msg);
+        var t = msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString() : '';
+        var sourcePhonetic = phoneticFor(msg.source_text, msg.source_language, msg.source_phonetic);
+        var translatedPhonetic = phoneticFor(msg.translated_text, msg.target_language, msg.translated_phonetic);
+        return [
+            '<div class="speaker">' + escapeHtml(speakerLabel) + '</div>',
+            '<div class="source">' + escapeHtml(msg.source_text || '') + '</div>',
+            sourcePhonetic ? '<div class="phonetic source-phonetic">' + escapeHtml(sourcePhonetic) + '</div>' : '',
+            msg.translated_text ? '<div class="translated">' + escapeHtml(msg.translated_text) + '</div>' : '',
+            translatedPhonetic ? '<div class="phonetic translated-phonetic">' + escapeHtml(translatedPhonetic) + '</div>' : '',
+            '<div class="meta">' + langName(msg.source_language) + ' → ' + langName(msg.target_language) + ' · ' + t + '</div>'
+        ].join('');
+    }
+
+    function appendMsg(msg, explicitIndex) {
         if (!msg) return;
         var key = (msg.timestamp || '') + '|' + (msg.source_text || '') + '|' + (msg.translated_text || '');
         if (seen[key]) return;
@@ -62,18 +83,21 @@
         if (empty) empty.remove();
         renderedCount += 1;
 
+        var index = Number.isInteger(explicitIndex)
+            ? explicitIndex
+            : (Number.isInteger(msg.message_index) ? msg.message_index : renderedCount - 1);
+
         var el = document.createElement('div');
         el.className = 'msg';
-        var speakerLabel = speakerLabelFor(msg);
-        var t = msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString() : '';
-        el.innerHTML = [
-            '<div class="speaker">' + escapeHtml(speakerLabel) + '</div>',
-            '<div class="source">' + escapeHtml(msg.source_text || '') + '</div>',
-            msg.translated_text ? '<div class="translated">' + escapeHtml(msg.translated_text) + '</div>' : '',
-            '<div class="meta">' + langName(msg.source_language) + ' → ' + langName(msg.target_language) + ' · ' + t + '</div>'
-        ].join('');
+        el.setAttribute('data-message-index', String(index));
+        el.innerHTML = messageHtml(msg);
         container.appendChild(el);
         container.scrollTop = container.scrollHeight;
+    }
+
+    function updateMsgElement(el, msg) {
+        if (!el || !msg) return;
+        el.innerHTML = messageHtml(msg);
     }
 
     if (ERROR || !SESSION_ID) {
@@ -88,6 +112,25 @@
         showStatusMessage((payload && payload.error) || 'Not authorised to view this session.');
     });
     socket.on('session_new_message', function (msg) { if (msg) appendMsg(msg); });
+    socket.on('session_message_updated', function (payload) {
+        if (!payload || !payload.message) return;
+        var index = Number(payload.index);
+        if (!Number.isInteger(index)) return;
+        var el = container.querySelector('.msg[data-message-index="' + index + '"]');
+        if (el) updateMsgElement(el, payload.message);
+    });
+    socket.on('session_message_deleted', function (payload) {
+        if (!payload) return;
+        var index = Number(payload.index);
+        if (!Number.isInteger(index)) return;
+        var el = container.querySelector('.msg[data-message-index="' + index + '"]');
+        if (el) el.remove();
+        container.querySelectorAll('.msg[data-message-index]').forEach(function (node) {
+            var current = Number(node.getAttribute('data-message-index'));
+            if (current > index) node.setAttribute('data-message-index', String(current - 1));
+        });
+        renderedCount = container.querySelectorAll('.msg').length;
+    });
 
     // Load existing history on open.
     var historyUrl = '/api/sessions/' + SESSION_ID +
@@ -99,7 +142,7 @@
         })
         .then(function (d) {
             speakerNames = (d && d.speaker_names) || {};
-            (d.messages || []).forEach(appendMsg);
+            (d.messages || []).forEach(function (m, i) { appendMsg(m, i); });
         })
         .catch(function () {
             showStatusMessage('Could not load this session. The link may have expired, or sharing may have been turned off.');

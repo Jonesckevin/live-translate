@@ -410,7 +410,7 @@
     if (guestSection) bodyParts.push(guestSection);
 
     var body = h('div', { class: 'app-modal-body auth-body' }, bodyParts);
-    var headerKids = [h('h2', { text: 'Live Translate — Account' })];
+    var headerKids = [h('h2', { text: 'Live Translate – Account' })];
     
     if (!required) {
       var closeIconEl = document.createElement('span');
