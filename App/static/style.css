@@ -92,6 +92,14 @@ body {
     padding-bottom: 62px;
 }
 
+body:has(> .app-main) {
+    display: flex;
+    flex-direction: column;
+    height: max(100vh, 620px);
+    height: max(100dvh, 620px);
+    padding-bottom: 48px;
+}
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--bg-secondary); }
 ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
@@ -395,15 +403,22 @@ body {
 }
 
 .app-main {
-    padding: var(--spacing-lg) var(--spacing-xl);
+    padding: var(--spacing-md) var(--spacing-xl);
+    width: 100%;
     max-width: 1400px;
     margin: 0 auto;
-    display: grid;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
     gap: var(--spacing-lg);
 }
 
 .merged-section {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
 }
 
 body.modal-open {
@@ -1023,9 +1038,15 @@ textarea {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--spacing-md);
-    height: min(62vh, 700px);
-    min-height: 400px;
+    /* Stretch to fill the remaining viewport height between the controls
+       and the fixed footer without overflowing the page. */
+    flex: 1 1 0;
+    min-height: 360px;
 }
+
+/* The open language picker must out-stack the fixed header (z-index 100) and
+   footer (950), otherwise its options render behind them. */
+.ui-language-picker.open { z-index: 2100; }
 
 .conv-panel {
     background: var(--bg-card);
@@ -1033,6 +1054,7 @@ textarea {
     border-radius: var(--radius-lg);
     display: flex;
     flex-direction: column;
+    min-height: 0;
     overflow: hidden;
     transition: border-color var(--transition-fast);
 }
@@ -1155,13 +1177,13 @@ textarea {
 }
 
 .conv-messages {
-    flex: 1;
+    flex: 1 1 0;
     overflow-y: auto;
     padding: var(--spacing-md);
     display: flex;
     flex-direction: column;
     gap: var(--spacing-sm);
-    min-height: 220px;
+    min-height: 0;
 }
 
 /* Text selection: the bubbles are tinted, so the default highlight nearly
@@ -2358,12 +2380,23 @@ body.show-phonetics .msg-phonetic:not([hidden]) {
 }
 
 @media (max-width: 900px) {
+    body:has(> .app-main) {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        padding-bottom: 62px;
+    }
+    .app-main,
+    .merged-section {
+        flex: none;
+    }
     .translate-action {
         padding-top: 0;
     }
     .conversation-panels {
         grid-template-columns: 1fr;
         height: auto;
+        flex: none;
         gap: var(--spacing-lg);
     }
 

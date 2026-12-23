@@ -79,7 +79,7 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
 # cache-first, so the version tags asset URLs in the templates AND rotates the
 # service worker cache name (see the /sw.js route). Without a bump, browsers
 # keep serving the previous scripts after a rebuild.
-ASSET_VERSION = os.environ.get('ASSET_VERSION') or '1.3.14'
+ASSET_VERSION = os.environ.get('ASSET_VERSION') or '1.3.16'
 
 # How often an installed PWA checks the server that served it for a new
 # service worker / app-shell version. The initial load, visibility changes and

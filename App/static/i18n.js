@@ -118,12 +118,14 @@
         '.ui-language-caret{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;',
         'color:var(--text-secondary,#9aa4b5);transition:transform 150ms ease;}',
         '.ui-language-picker.open .ui-language-caret{transform:rotate(180deg);}',
-        '.ui-language-menu{position:absolute;top:calc(100% + 6px);right:0;left:auto;z-index:2100;',
+        '.ui-language-picker.open{position:relative;z-index:2100;}',
+        '.ui-language-menu{position:absolute;top:calc(100% + 6px);right:0;left:auto;',
         'display:none;min-width:100%;width:max-content;max-width:min(18rem,85vw);max-height:320px;',
         'overflow-y:auto;margin:0;padding:6px;list-style:none;box-sizing:border-box;',
         'background:var(--bg-tertiary,#1e2430);border:1px solid var(--border-color,#2a3140);',
         'border-radius:var(--radius-md,8px);box-shadow:0 10px 28px rgba(0,0,0,.45);}',
         '.ui-language-picker.open .ui-language-menu{display:block;}',
+        '.ui-language-menu:focus,.ui-language-option:focus{outline:none;}',
         '.ui-language-option{display:flex;align-items:center;justify-content:space-between;gap:14px;',
         'padding:8px 12px;border-radius:6px;color:var(--text-primary,#e7eaf0);font-size:.85rem;',
         'line-height:1.35;white-space:nowrap;cursor:pointer;transition:background-color 120ms ease;}',
@@ -352,6 +354,7 @@
             var item = document.createElement('li');
             item.className = 'ui-language-option';
             item.setAttribute('role', 'option');
+            item.setAttribute('tabindex', '-1');
             item.setAttribute('data-lang', lang.code);
             item.id = menu.id + '-' + lang.code;
             item.setAttribute('aria-selected', lang.code === currentLanguage ? 'true' : 'false');
@@ -479,10 +482,22 @@
             }
         });
 
+        menu.addEventListener('mousedown', function (event) {
+            var item = event.target.closest ? event.target.closest('.ui-language-option') : null;
+            if (item) event.preventDefault();
+        });
+
         menu.addEventListener('click', function (event) {
             var item = event.target.closest ? event.target.closest('.ui-language-option') : null;
             if (!item) return;
             chooseOption(wrap, item.getAttribute('data-lang'));
+        });
+
+        wrap.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && wrap.classList.contains('open')) {
+                event.preventDefault();
+                closePicker(wrap, true);
+            }
         });
 
         menu.addEventListener('mousemove', function (event) {
@@ -549,6 +564,7 @@
             menu = document.createElement('ul');
             menu.className = 'ui-language-menu';
             menu.setAttribute('role', 'listbox');
+            menu.setAttribute('tabindex', '-1');
             menu.setAttribute('dir', 'ltr');
             pickerSeq += 1;
             menu.id = 'lt-language-menu-' + pickerSeq;
@@ -659,10 +675,13 @@
         startObserver();
         updatePickerLabels();
 
+        // Capture phase: an outside handler that stops propagation on the way up
+        // (e.g. a document-level "close menus" listener) must not be able to
+        // swallow clicks meant for the open menu's options.
         document.addEventListener('pointerdown', function (event) {
             var inside = event.target && event.target.closest ? event.target.closest('.ui-language-picker') : null;
             closeAllPickers(inside);
-        });
+        }, true);
         window.addEventListener('resize', function () { closeAllPickers(); });
 
         window.addEventListener('storage', function (event) {
