@@ -456,8 +456,9 @@
     var suffix = isGuest ? ' (guest)' : (user.role === 'admin' ? ' (admin)' : '');
     var chip = h('button', {
       class: 'btn-secondary auth-chip' + (isGuest ? ' auth-chip-guest' : ''), type: 'button',
+      title: user.username + suffix,
       onclick: function (e) { e.stopPropagation(); menu.classList.toggle('open'); }
-    }, [iconSpan('users'), user.username + suffix, iconSpan('chevronDown')]);
+    }, [iconSpan('users'), h('span', { class: 'auth-chip-label' }, user.username + suffix), iconSpan('chevronDown')]);
     headerEl.appendChild(h('div', { class: 'auth-chip-wrap' }, [chip, menu]));
     document.addEventListener('click', function () { menu.classList.remove('open'); });
   }

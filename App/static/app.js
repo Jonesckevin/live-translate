@@ -51,6 +51,7 @@
         edgeFallbackAllowed: true,
     };
     let lastOfflineCloudWarningAt = 0;
+    let lastOfflineOpusWarningAt = 0;
 
     
     
@@ -431,6 +432,7 @@
         await new Promise((resolve) => setTimeout(resolve, 500));
         const panel = document.getElementById('webllmPanel');
         if (panel) {
+            panel.closest('details')?.setAttribute('open', '');
             panel.style.display = 'flex';
             panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
         }
@@ -774,7 +776,9 @@
         closeGlossaryBtn?.addEventListener('click', () => closeModal(glossaryModal));
 
         document.querySelectorAll('[data-help-topic]').forEach((btn) => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 openHelpModal(btn.dataset.helpTopic);
             });
         });
@@ -1097,6 +1101,144 @@
         render();
     }
 
+    // ==== In-browser NMT (OPUS-MT / WASM) panel ===========================
+    // Works on all devices (no GPU or COOP/COEP headers) and automatically
+    // backs up LibreTranslate when the server is unreachable or offline.
+    let refreshOpusMtPanel = null;
+
+    function initOpusMtPanel() {
+        const panel = document.getElementById('opusMtPanel');
+        if (!panel || !window.OpusMT) return;
+
+        const supportEl = document.getElementById('opusMtSupport');
+        const stateEl = document.getElementById('opusMtState');
+        const pairSel = document.getElementById('opusMtPair');
+        const wrap = document.getElementById('opusMtProgressWrap');
+        const bar = document.getElementById('opusMtProgressBar');
+        const textEl = document.getElementById('opusMtProgressText');
+        const downloadBtn = document.getElementById('opusMtDownload');
+        const unloadBtn = document.getElementById('opusMtUnload');
+        const deleteBtn = document.getElementById('opusMtDelete');
+        const engineSel = document.getElementById('convEngine');
+        if (!supportEl || !stateEl || !pairSel || !downloadBtn || !unloadBtn || !deleteBtn) return;
+
+        let pairManuallyPicked = false;
+
+        const isVisible = () => {
+            const eng = engineSel ? engineSel.value : '';
+            return eng === 'opus_mt' || eng === 'libretranslate';
+        };
+
+        const populatePairs = () => {
+            const previous = pairSel.value;
+            const list = window.OpusMT.pairs();
+            pairSel.textContent = '';
+            list.forEach((p) => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                const status = p.cached ? ' [Downloaded]' : '';
+                opt.textContent = `${p.label} (~${p.approxMb} MB)${status}`;
+                pairSel.appendChild(opt);
+            });
+            if (pairManuallyPicked && previous && list.some((p) => p.id === previous)) {
+                pairSel.value = previous;
+            } else {
+                const leftLang = document.getElementById('convLeftLang')?.value || 'en';
+                const rightLang = document.getElementById('convRightLang')?.value || 'ja';
+                pairSel.value = window.OpusMT.pairForLanguages(leftLang, rightLang);
+            }
+        };
+
+        const render = (snap) => {
+            const show = isVisible();
+            panel.style.display = show ? 'flex' : 'none';
+            if (!show) return;
+
+            const s = snap || window.OpusMT.snapshot();
+            const sup = window.OpusMT.support();
+            const busy = s.status === 'loading';
+            const unsupported = !sup.supported;
+
+            supportEl.textContent = unsupported ? 'WASM unavailable' : 'WASM ready';
+            supportEl.className = 'webllm-badge ' + (unsupported ? 'bad' : 'ok');
+
+            populatePairs();
+            const pairId = pairSel.value;
+            const entry = window.OpusMT.pairs().find((p) => p.id === pairId);
+            const cached = !!(entry && entry.cached);
+            const loaded = !!(entry && entry.loaded);
+
+            if (busy) {
+                stateEl.textContent = 'Downloading…';
+            } else if (loaded) {
+                stateEl.textContent = 'Loaded & ready offline';
+            } else if (cached) {
+                stateEl.textContent = 'Downloaded (ready offline)';
+            } else {
+                stateEl.textContent = 'Not downloaded';
+            }
+            stateEl.className = 'webllm-state' + ((cached || loaded) ? ' ok' : '');
+
+            downloadBtn.disabled = unsupported || busy || !pairId;
+            downloadBtn.textContent = cached ? 'Load into memory' : 'Download pair';
+            unloadBtn.disabled = busy || !s.loadedModels.length;
+            deleteBtn.disabled = busy || !cached;
+            pairSel.disabled = busy;
+
+            if (wrap && bar && textEl) {
+                wrap.hidden = !busy;
+                if (busy) {
+                    bar.style.width = `${Math.max(2, Math.min(100, s.progress || 0))}%`;
+                    textEl.textContent = s.line || 'Downloading…';
+                } else {
+                    bar.style.width = '0%';
+                    textEl.textContent = s.status === 'error' ? (s.error || '') : '';
+                }
+            }
+        };
+
+        pairSel.addEventListener('change', () => {
+            pairManuallyPicked = true;
+            render();
+        });
+
+        downloadBtn.addEventListener('click', async () => {
+            const pairId = pairSel.value;
+            if (!pairId) return;
+            try {
+                await window.OpusMT.downloadPair(pairId, (s) => render(s));
+                showToast(`${window.OpusMT.labelForPair(pairId)} is ready offline.`, 'success');
+            } catch (e) {
+                showToast(e?.message || 'Failed to download OPUS-MT pair.', 'error', 6000);
+                render();
+            }
+        });
+
+        unloadBtn.addEventListener('click', () => {
+            window.OpusMT.unload();
+            showToast('OPUS-MT model unloaded from memory.', 'info');
+            render();
+        });
+
+        deleteBtn.addEventListener('click', async () => {
+            const pairId = pairSel.value;
+            if (!pairId) return;
+            if (!confirm(`Delete the downloaded offline models for ${window.OpusMT.labelForPair(pairId)}? You will need to download them again.`)) return;
+            const removed = await window.OpusMT.removePair(pairId);
+            showToast(removed ? 'Offline OPUS-MT pair removed.' : 'Nothing to remove.', removed ? 'success' : 'warning');
+            render();
+        });
+
+        ['convLeftLang', 'convRightLang'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', () => render());
+        });
+
+        refreshOpusMtPanel = render;
+        void window.OpusMT.scanCache().then(() => render());
+        render();
+    }
+
     // ==== llama.cpp (GGUF) panel ========================================
     // The host owns this engine (downloads, llama-server); the app talks to its
     // own /api/gguf/* proxy, which forwards to the host's model service.
@@ -1340,6 +1482,7 @@
     // panel is visible, and each needs fresh state when the choice changes.
     function refreshEnginePanels() {
         if (refreshWebllmPanel) refreshWebllmPanel();
+        if (refreshOpusMtPanel) refreshOpusMtPanel();
         if (refreshOllamaPanel) refreshOllamaPanel();
         if (refreshGgufPanel) refreshGgufPanel();
     }
@@ -1709,11 +1852,13 @@
                     void updateSetting('translation_model', modelSel.value);
                 }
                 initWebllmPanel();
+                initOpusMtPanel();
                 initOllamaPanel();
                 initGgufPanel();
             });
         } else {
             initWebllmPanel();
+            initOpusMtPanel();
             initOllamaPanel();
             initGgufPanel();
         }
@@ -1726,7 +1871,17 @@
         }
 
         if (!forceNew) {
-            const existingSessions = await fetchSessions();
+            let existingSessions = [];
+            try {
+                existingSessions = await fetchSessions();
+            } catch (e) {
+                const eng = document.getElementById('convEngine')?.value || userSettings.translation_engine || '';
+                const prov = document.getElementById('convProvider')?.value || userSettings.translation_provider || '';
+                if (eng === 'opus_mt' || (eng === 'llm' && isClientSideProvider(prov)) || await hasCachedOpusPairForPanels()) {
+                    return null;
+                }
+                throw e;
+            }
             if (existingSessions.length > 0) {
                 promptUserToSelectSession();
                 throw new Error('Please select a session to open');
@@ -1737,15 +1892,25 @@
         const rightLang = document.getElementById('convRightLang')?.value || 'fr';
         const fallbackTitle = requestedTitle || `Conversation ${new Date().toLocaleString()}`;
 
-        const res = await fetch('/api/sessions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title: fallbackTitle,
-                type: 'conversation',
-                languages: [leftLang, rightLang],
-            }),
-        });
+        let res;
+        try {
+            res = await fetch('/api/sessions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: fallbackTitle,
+                    type: 'conversation',
+                    languages: [leftLang, rightLang],
+                }),
+            });
+        } catch (e) {
+            const eng = document.getElementById('convEngine')?.value || userSettings.translation_engine || '';
+            const prov = document.getElementById('convProvider')?.value || userSettings.translation_provider || '';
+            if (eng === 'opus_mt' || (eng === 'llm' && isClientSideProvider(prov)) || await hasCachedOpusPairForPanels()) {
+                return null;
+            }
+            throw e;
+        }
 
         if (!res.ok) {
             throw new Error('Failed to create session');
@@ -2672,6 +2837,115 @@
         return result;
     }
 
+    async function hasCachedOpusPairForPanels() {
+        if (!window.OpusMT) return false;
+        const leftLang = document.getElementById('convLeftLang')?.value || 'en';
+        const rightLang = document.getElementById('convRightLang')?.value || 'ja';
+        try {
+            const cached = await window.OpusMT.scanCache();
+            if (!cached || !cached.length) return false;
+            return (await window.OpusMT.canTranslate(leftLang, rightLang, { cachedOnly: true, counterpartLang: leftLang }))
+                || (await window.OpusMT.canTranslate(rightLang, leftLang, { cachedOnly: true, counterpartLang: rightLang }));
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    function warnOfflineOpusFallback() {
+        const now = Date.now();
+        if ((now - lastOfflineOpusWarningAt) < 8000) return;
+        lastOfflineOpusWarningAt = now;
+        showToast('Server offline – using offline OPUS-MT model.', 'info', 3500);
+    }
+
+    async function translateWithOpusMtInBrowser({ side, text, srcLang, tgtLang, live, requestId, utteranceId = '', cachedOnly = false, fallbackLabel = '' }) {
+        if (!window.OpusMT) {
+            const fail = {
+                success: false,
+                error: 'The in-browser OPUS-MT module is not loaded.',
+                engine: 'opus_mt',
+            };
+            await handleSocketTranslation({
+                ...fail,
+                panel: side,
+                original_text: text,
+                source_language: srcLang,
+                target_language: tgtLang,
+                live_mode: !!live,
+                interim: false,
+                request_id: requestId,
+                utterance_id: utteranceId || undefined,
+            });
+            return fail;
+        }
+
+        const otherSide = side === 'left' ? 'right' : 'left';
+        const counterpartLang = document.getElementById(`conv${cap(otherSide)}Lang`)?.value || '';
+        const terms = await fetchGlossaryTerms(srcLang, tgtLang);
+        const result = await window.OpusMT.translate({
+            text,
+            sourceLanguage: srcLang,
+            targetLanguage: tgtLang,
+            counterpartLanguage: counterpartLang,
+            glossaryTerms: terms,
+            cachedOnly: !!cachedOnly,
+        });
+        if (result.success && fallbackLabel) {
+            result.engine = `${result.engine || 'opus_mt'} (${fallbackLabel})`;
+        }
+
+        const persisted = await persistClientTranslation({ side, text, result, srcLang, tgtLang, utteranceId });
+        await handleSocketTranslation({
+            ...result,
+            panel: side,
+            original_text: text,
+            source_language: result.source_language || srcLang,
+            target_language: result.target_language || tgtLang,
+            live_mode: !!live,
+            interim: false,
+            request_id: requestId,
+            utterance_id: utteranceId || undefined,
+            message_index: persisted && Number.isInteger(persisted.message_index)
+                ? persisted.message_index
+                : undefined,
+        });
+        return result;
+    }
+
+    async function tryOpusMtFallbackForPanel(panel, originalText, overrideTargetLang = '') {
+        if (!window.OpusMT || !originalText || !originalText.trim()) {
+            return { success: false, error: 'No cached OPUS-MT model available.' };
+        }
+        const otherSide = panel === 'left' ? 'right' : 'left';
+        const srcLang = document.getElementById(`conv${cap(panel)}Lang`)?.value || 'auto';
+        const tgtLang = overrideTargetLang || document.getElementById(`conv${cap(otherSide)}Lang`)?.value || 'en';
+        const counterpartLang = document.getElementById(`conv${cap(otherSide)}Lang`)?.value || '';
+        const usable = await window.OpusMT.canTranslate(srcLang, tgtLang, {
+            cachedOnly: true,
+            text: originalText,
+            counterpartLang,
+        });
+        if (!usable) {
+            return { success: false, error: 'No cached OPUS-MT model for this language pair.' };
+        }
+        const terms = await fetchGlossaryTerms(srcLang, tgtLang);
+        const result = await window.OpusMT.translate({
+            text: originalText,
+            sourceLanguage: srcLang,
+            targetLanguage: tgtLang,
+            counterpartLanguage: counterpartLang,
+            glossaryTerms: terms,
+            cachedOnly: true,
+        });
+        if (result && result.success) {
+            return {
+                ...result,
+                engine: 'opus_mt (fallback)',
+            };
+        }
+        return result || { success: false, error: 'OPUS-MT fallback failed.' };
+    }
+
     function isForceOfflineEnabled() {
         return !!(runtimeOfflineStatus.forceOffline || userSettings.force_offline);
     }
@@ -2813,6 +3087,19 @@
             engine: effectiveEngine, provider: effectiveProvider, model: effectiveModel,
         };
 
+        if (effectiveEngine === 'opus_mt') {
+            if (!isFinal) return;
+            const requestId = ++state.latestRequestId;
+            state.inFlightRequestId = requestId;
+            state.isInFlight = true;
+            void translateWithOpusMtInBrowser({
+                side, text, srcLang, tgtLang,
+                live: true, requestId, utteranceId,
+            });
+            sendBroadcastTranslations({ ...broadcastPayload, clientSide: true });
+            return;
+        }
+
         if (effectiveEngine === 'llm' && isClientSideProvider(effectiveProvider)) {
             // Interim text is already on screen; in-browser generation is slower
             // than a server round trip, so translate the finished utterance only.
@@ -2826,6 +3113,38 @@
                 live: true, requestId, utteranceId,
             });
             sendBroadcastTranslations({ ...broadcastPayload, clientSide: true });
+            return;
+        }
+
+        if ((!socket || !socket.connected) && effectiveEngine === 'libretranslate' && window.OpusMT) {
+            if (!isFinal) return;
+            const requestId = ++state.latestRequestId;
+            state.inFlightRequestId = requestId;
+            state.isInFlight = true;
+            void (async () => {
+                const canFallback = await window.OpusMT.canTranslate(srcLang, tgtLang, {
+                    cachedOnly: true, text, counterpartLang: tgtLang,
+                });
+                if (canFallback) {
+                    warnOfflineOpusFallback();
+                    await translateWithOpusMtInBrowser({
+                        side, text, srcLang, tgtLang,
+                        live: true, requestId, utteranceId, cachedOnly: true, fallbackLabel: 'fallback',
+                    });
+                } else {
+                    await handleSocketTranslation({
+                        success: false,
+                        error: 'Server offline and no matching OPUS-MT pair is downloaded.',
+                        panel: side,
+                        original_text: text,
+                        source_language: srcLang,
+                        target_language: tgtLang,
+                        live_mode: true,
+                        interim: false,
+                        request_id: requestId,
+                    });
+                }
+            })();
             return;
         }
 
@@ -2929,6 +3248,23 @@
             warnCloudDisabledIfNeeded();
         }
 
+        if (effectiveEngine === 'opus_mt') {
+            input.value = '';
+            const sourceBubble = addConvBubble(side, text, 'original');
+            const pending = addConvBubble(otherSide, 'Translating...', 'translated');
+            if (pending) pending.classList.add('is-translating');
+            const pendingId = `msg-${Date.now()}-${++pendingMessageSeq}`;
+            pendingTypedMessages.set(pendingId, { sourceBubble, side });
+            void translateWithOpusMtInBrowser({
+                side, text, srcLang, tgtLang,
+                live: false, requestId: pendingId,
+            }).finally(() => {
+                pendingTypedMessages.delete(pendingId);
+                if (pending) pending.remove();
+            });
+            return;
+        }
+
         if (effectiveEngine === 'llm' && isClientSideProvider(effectiveProvider)) {
             // No socket round trip: the model runs in this tab.
             input.value = '';
@@ -2949,6 +3285,28 @@
         }
 
         if (!socket || !socket.connected) {
+            if (effectiveEngine === 'libretranslate' && window.OpusMT) {
+                const canFallback = await window.OpusMT.canTranslate(srcLang, tgtLang, {
+                    cachedOnly: true, text, counterpartLang: tgtLang,
+                });
+                if (canFallback) {
+                    warnOfflineOpusFallback();
+                    input.value = '';
+                    const sourceBubble = addConvBubble(side, text, 'original');
+                    const pending = addConvBubble(otherSide, 'Translating...', 'translated');
+                    if (pending) pending.classList.add('is-translating');
+                    const pendingId = `msg-${Date.now()}-${++pendingMessageSeq}`;
+                    pendingTypedMessages.set(pendingId, { sourceBubble, side });
+                    void translateWithOpusMtInBrowser({
+                        side, text, srcLang, tgtLang,
+                        live: false, requestId: pendingId, cachedOnly: true, fallbackLabel: 'fallback',
+                    }).finally(() => {
+                        pendingTypedMessages.delete(pendingId);
+                        if (pending) pending.remove();
+                    });
+                    return;
+                }
+            }
             input.value = text; // restore so the user's message is not lost
             showToast('Connection lost. Reconnecting... Please try again.', 'error');
             return;
@@ -2997,11 +3355,17 @@
             }
 
             let effectiveResult = data;
-            if (!effectiveResult.success && !effectiveResult.interim) {
-                const fallback = await tryEdgeFallbackForPanel(panel, effectiveResult.original_text || '');
-                if (fallback.success) {
-                    effectiveResult = { ...effectiveResult, ...fallback, success: true };
-                    showToast('Using Edge Translator fallback', 'info', 2500);
+            if (!effectiveResult.success && !effectiveResult.interim && !String(effectiveResult.engine || '').startsWith('opus_mt')) {
+                const opusFallback = await tryOpusMtFallbackForPanel(panel, effectiveResult.original_text || '');
+                if (opusFallback.success) {
+                    effectiveResult = { ...effectiveResult, ...opusFallback, success: true };
+                    warnOfflineOpusFallback();
+                } else {
+                    const fallback = await tryEdgeFallbackForPanel(panel, effectiveResult.original_text || '');
+                    if (fallback.success) {
+                        effectiveResult = { ...effectiveResult, ...fallback, success: true };
+                        showToast('Using Edge Translator fallback', 'info', 2500);
+                    }
                 }
             }
 
@@ -3075,11 +3439,17 @@
         }
 
         let effectiveResult = data;
-        if (!effectiveResult.success) {
-            const fallback = await tryEdgeFallbackForPanel(panel, effectiveResult.original_text || '');
-            if (fallback.success) {
-                effectiveResult = { ...effectiveResult, ...fallback, success: true };
-                showToast('Using Edge Translator fallback', 'info', 2500);
+        if (!effectiveResult.success && !String(effectiveResult.engine || '').startsWith('opus_mt')) {
+            const opusFallback = await tryOpusMtFallbackForPanel(panel, effectiveResult.original_text || '');
+            if (opusFallback.success) {
+                effectiveResult = { ...effectiveResult, ...opusFallback, success: true };
+                warnOfflineOpusFallback();
+            } else {
+                const fallback = await tryEdgeFallbackForPanel(panel, effectiveResult.original_text || '');
+                if (fallback.success) {
+                    effectiveResult = { ...effectiveResult, ...fallback, success: true };
+                    showToast('Using Edge Translator fallback', 'info', 2500);
+                }
             }
         }
 
@@ -3962,8 +4332,12 @@
                                      primary.entryIndex, primary.entry.translated_phonetic || '');
 
                     for (const { entry } of group) {
+                        if (entry === primary.entry) continue;
                         const lang = normalizeMessageLanguage(entry.target_language) || getPanelLanguageCode(otherSide);
-                        noteTranslationForPresentation(otherSide, lang, entry.translated_text || '', { provisional: false });
+                        noteTranslationForPresentation(otherSide, lang, entry.translated_text || '', {
+                            provisional: false,
+                            utteranceId,
+                        });
                     }
                     continue;
                 }
@@ -4140,6 +4514,7 @@
         // them across sessions. openSession() re-loads both afterwards.
         if (currentSessionId !== sessionId) {
             clearConversationContext();
+            clearPresentationHistory();
             currentSpeakerNames = {};
             resetLiveViewQr();
         }
@@ -4961,10 +5336,10 @@
             const preferredModel = getProviderModelPreference(id);
             const requiresKey = !!prov.requires_key;
             const inBrowser = !!prov.client_side;
+            const isActiveProvider = (userSettings.conv_engine === 'llm' && userSettings.llm_provider === id);
 
             const item = document.createElement('div');
             item.className = 'provider-config-item';
-            
             
             let keyInputHtml = '';
             if (inBrowser) {
@@ -4974,39 +5349,55 @@
             } else if (!allowClientKeys) {
                 keyInputHtml = '<span class="provider-no-key" style="color: var(--text-muted);">Server-provided (client keys disabled)</span>';
             } else {
-                keyInputHtml = `<input type="password" placeholder="API Key" value="${clientKey}" data-provider="${id}">`;
+                keyInputHtml = `<input type="password" placeholder="API Key" value="${escapeHtml(clientKey)}" data-provider="${escapeHtml(id)}">`;
             }
             
-            
-            const saveButtonHtml = (requiresKey && allowClientKeys && !inBrowser) ? `<button class="btn-secondary save-key" data-provider="${id}">Save</button>` : '';
+            const saveButtonHtml = (requiresKey && allowClientKeys && !inBrowser) ? `<button class="btn-secondary save-key" data-provider="${escapeHtml(id)}">Save</button>` : '';
             const typeLabel = inBrowser ? 'In-browser' : (requiresKey ? 'Cloud' : 'Local');
             const typeClass = inBrowser ? 'tag-local' : (requiresKey ? 'tag-cloud' : 'tag-local');
             const statusHtml = inBrowser
                 ? '<span class="key-status tag-neutral">No key, no server</span>'
-                : (requiresKey ? `<span class="key-status ${serverAvail ? 'tag-active' : 'tag-inactive'}">${serverAvail ? 'Server key' : 'No server key'}</span>` : '<span class="key-status tag-neutral">No key</span>');
+                : (requiresKey
+                    ? (serverAvail
+                        ? '<span class="key-status tag-active">Server key</span>'
+                        : `<span class="key-status ${clientKey ? 'tag-active' : 'tag-inactive'}">${clientKey ? 'Client key saved' : 'No server key'}</span>`)
+                    : '<span class="key-status tag-neutral">No key</span>');
+            const summaryModelHtml = preferredModel ? `<span class="provider-summary-model">${escapeHtml(preferredModel)}</span>` : '';
             
             item.innerHTML = `
-                <div class="provider-config-row">
-                    <div class="provider-label-line">
-                        <span class="provider-name">${prov.name}</span>
-                        <span class="provider-type ${typeClass}">${typeLabel}</span>
-                        ${statusHtml}
+                <details class="provider-config-details"${isActiveProvider ? ' open' : ''}>
+                    <summary class="provider-config-summary">
+                        <div class="provider-label-line">
+                            <span class="provider-name">${escapeHtml(prov.name)}</span>
+                            <span class="provider-type ${typeClass}">${typeLabel}</span>
+                            ${summaryModelHtml}
+                        </div>
+                        <div class="provider-summary-right">
+                            ${statusHtml}
+                            <span class="provider-chevron" aria-hidden="true"></span>
+                        </div>
+                    </summary>
+                    <div class="provider-config-body">
+                        <div class="provider-key-row">
+                            <div class="provider-input-wrap">
+                                ${keyInputHtml}
+                            </div>
+                            ${saveButtonHtml}
+                        </div>
+                        <div class="provider-model-actions-row">
+                            <div class="provider-model-wrap">
+                                <select class="provider-model-select" data-provider="${escapeHtml(id)}">
+                                    <option value="">${preferredModel ? `${escapeHtml(preferredModel)} (saved)` : 'Preferred model'}</option>
+                                </select>
+                                <button class="btn-secondary load-provider-models" data-provider="${escapeHtml(id)}" title="Refresh Models">${window.Icons ? Icons.svg('refresh') : ''}</button>
+                            </div>
+                            <div class="provider-actions">
+                                <button class="btn-secondary test-provider" data-provider="${escapeHtml(id)}">${inBrowser ? 'Check' : 'Test'}</button>
+                                <span class="provider-status" id="provStatus_${escapeHtml(id)}">–</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="provider-input-wrap">
-                        ${keyInputHtml}
-                    </div>
-                    <div class="provider-model-wrap">
-                        <select class="provider-model-select" data-provider="${id}">
-                            <option value="">${preferredModel ? `${preferredModel} (saved)` : 'Preferred model'}</option>
-                        </select>
-                        <button class="btn-secondary load-provider-models" data-provider="${id}" title="Refresh Models">${window.Icons ? Icons.svg('refresh') : ''}</button>
-                    </div>
-                    <div class="provider-actions">
-                        ${saveButtonHtml}
-                        <button class="btn-secondary test-provider" data-provider="${id}">${inBrowser ? 'Check' : 'Test'}</button>
-                        <span class="provider-status" id="provStatus_${id}">–</span>
-                    </div>
-                </div>
+                </details>
             `;
             container.appendChild(item);
         }
@@ -5072,11 +5463,22 @@
                 const prov = btn.dataset.provider;
                 const input = container.querySelector(`input[data-provider="${prov}"]`);
                 if (!input) return;
+                const cardItem = btn.closest('.provider-config-item');
+                const badgeEl = cardItem ? cardItem.querySelector('.key-status') : null;
+                const serverAvail = !!serverKeys[prov]?.available;
                 if (input.value) {
                     window.llmAPIManager.saveApiKey(prov, input.value);
+                    if (badgeEl && !serverAvail) {
+                        badgeEl.textContent = 'Client key saved';
+                        badgeEl.className = 'key-status tag-active';
+                    }
                     showToast(`${prov} key saved`, 'success');
                 } else {
                     window.llmAPIManager.removeApiKey(prov);
+                    if (badgeEl && !serverAvail) {
+                        badgeEl.textContent = 'No server key';
+                        badgeEl.className = 'key-status tag-inactive';
+                    }
                     showToast(`${prov} key removed`, 'info');
                 }
             });
@@ -5097,6 +5499,17 @@
             sel.addEventListener('change', () => {
                 if (sel.value) {
                     saveProviderModelPreference(provider, sel.value);
+                    const cardItem = sel.closest('.provider-config-item');
+                    const labelLine = cardItem ? cardItem.querySelector('.provider-label-line') : null;
+                    if (labelLine) {
+                        let modelBadge = labelLine.querySelector('.provider-summary-model');
+                        if (!modelBadge) {
+                            modelBadge = document.createElement('span');
+                            modelBadge.className = 'provider-summary-model';
+                            labelLine.appendChild(modelBadge);
+                        }
+                        modelBadge.textContent = sel.value;
+                    }
                     showToast(`${provider} model set to ${sel.value}`, 'success');
                 }
             });
@@ -5108,8 +5521,8 @@
                 const sel = container.querySelector(`.provider-model-select[data-provider="${provider}"]`);
                 if (!sel) return;
 
-                const previousText = btn.textContent;
-                btn.textContent = 'Loading...';
+                const previousHtml = btn.innerHTML;
+                btn.textContent = '…';
                 btn.disabled = true;
 
                 const result = await fetchModelsForProvider(provider);
@@ -5136,7 +5549,7 @@
                     if (result.error) showToast(result.error, 'warning');
                 }
 
-                btn.textContent = previousText;
+                btn.innerHTML = previousHtml;
                 btn.disabled = false;
             });
         });
@@ -6274,14 +6687,83 @@
     // Presentation Mode shows one speaker's translations. The opposite panel's
     // language is always the primary card; extra languages picked in the overlay
     // are requested individually and rendered as wrapped cards.
+    const PRESENTATION_SINGLE_KEY = 'lt_presentation_single_mode';
+    const PRESENTATION_HISTORY_LIMIT = 200;
     let presentationMode = {
         active: false,
         speaker: 'left',
+        singleMode: false,
         targets: { left: [], right: [] },
         lastByTarget: { left: {}, right: {} },
+        historyByTarget: { left: {}, right: {} },
     };
     let focusBeforePresentation = null;
     let presentationFullscreenRequested = false;
+
+    function loadPresentationDisplayMode() {
+        try {
+            presentationMode.singleMode = localStorage.getItem(PRESENTATION_SINGLE_KEY) === '1';
+        } catch (_e) {
+            presentationMode.singleMode = false;
+        }
+    }
+
+    function persistPresentationDisplayMode() {
+        try {
+            localStorage.setItem(PRESENTATION_SINGLE_KEY, presentationMode.singleMode ? '1' : '0');
+        } catch (_e) {
+            /* private browsing */
+        }
+    }
+
+    function clearPresentationHistory() {
+        presentationMode.lastByTarget = { left: {}, right: {} };
+        presentationMode.historyByTarget = { left: {}, right: {} };
+    }
+
+    function getPresentationBucket(speakerSide, langCode) {
+        const sideMap = presentationMode.historyByTarget[speakerSide]
+            || (presentationMode.historyByTarget[speakerSide] = {});
+        if (!sideMap[langCode]) {
+            sideMap[langCode] = { entries: [], live: null };
+        }
+        return sideMap[langCode];
+    }
+
+    function recordPresentationEntry(speakerSide, langCode, text, opts = {}) {
+        const clean = String(text || '').trim();
+        if (!clean || clean === 'Translating...' || !langCode) return;
+        const isError = !!opts.error || /^Error:/.test(clean);
+        const isInterim = !!(opts.provisional || opts.interim);
+        const bucket = getPresentationBucket(speakerSide, langCode);
+
+        if (isInterim) {
+            bucket.live = { text: clean, error: isError };
+        } else {
+            bucket.live = null;
+            const uid = opts.utteranceId ? String(opts.utteranceId) : '';
+            if (uid) {
+                const existing = bucket.entries.find((item) => item.utteranceId === uid);
+                if (existing) {
+                    existing.text = clean;
+                    existing.error = isError;
+                } else {
+                    bucket.entries.push({ text: clean, error: isError, utteranceId: uid });
+                }
+            } else {
+                bucket.entries.push({ text: clean, error: isError, utteranceId: '' });
+            }
+            if (bucket.entries.length > PRESENTATION_HISTORY_LIMIT) {
+                bucket.entries.splice(0, bucket.entries.length - PRESENTATION_HISTORY_LIMIT);
+            }
+        }
+
+        if (!isError) {
+            const lastMap = presentationMode.lastByTarget[speakerSide]
+                || (presentationMode.lastByTarget[speakerSide] = {});
+            lastMap[langCode] = clean;
+        }
+    }
 
     // Presentation mode covers the app, so hide main from assistive tech (and
     // move focus out of it first, since an aria-hidden node must not contain
@@ -6303,7 +6785,18 @@
         const leftBtn = document.getElementById('presentationSpeakerLeft');
         const rightBtn = document.getElementById('presentationSpeakerRight');
         const micBtn = document.getElementById('presentationMicBtn');
+        const singleToggle = document.getElementById('presentationSingleToggle');
         if (!openBtn || !exitBtn || !leftBtn || !rightBtn) return;
+
+        loadPresentationDisplayMode();
+        if (singleToggle) {
+            singleToggle.checked = presentationMode.singleMode;
+            singleToggle.addEventListener('change', () => {
+                presentationMode.singleMode = !!singleToggle.checked;
+                persistPresentationDisplayMode();
+                renderPresentationBoard();
+            });
+        }
 
         openBtn.addEventListener('click', enterPresentationMode);
         exitBtn.addEventListener('click', exitPresentationMode);
@@ -6337,6 +6830,9 @@
         const overlay = document.getElementById('presentationOverlay');
         if (!overlay) return;
         loadPresentationTargets();
+        loadPresentationDisplayMode();
+        const singleToggle = document.getElementById('presentationSingleToggle');
+        if (singleToggle) singleToggle.checked = presentationMode.singleMode;
         presentationMode.active = true;
         presentationMode.speaker = getActivePresentationSpeaker();
         focusBeforePresentation = document.activeElement;
@@ -6419,6 +6915,64 @@
         void updateSetting('presentation_targets', value);
     }
 
+    function renderPresentationCardBody(card, speaker, langCode) {
+        const body = card.querySelector('.presentation-card-text');
+        if (!body) return;
+        const bucket = presentationMode.historyByTarget[speaker]?.[langCode] || { entries: [], live: null };
+        const hasContent = bucket.entries.length > 0 || !!bucket.live;
+        card.classList.remove('interim', 'error');
+        body.textContent = '';
+
+        if (!presentationMode.singleMode) {
+            body.classList.add('presentation-history');
+            if (!hasContent) {
+                body.textContent = 'Waiting for translation...';
+                body.classList.add('placeholder');
+                return;
+            }
+            body.classList.remove('placeholder');
+            const total = bucket.entries.length;
+            for (let i = 0; i < total; i++) {
+                const entry = bucket.entries[i];
+                const el = document.createElement('div');
+                el.className = 'presentation-entry';
+                if (!bucket.live && i === total - 1) el.classList.add('latest');
+                if (entry.error) el.classList.add('error');
+                el.textContent = entry.text;
+                body.appendChild(el);
+            }
+            if (bucket.live) {
+                const el = document.createElement('div');
+                el.className = 'presentation-entry latest interim';
+                if (bucket.live.error) el.classList.add('error');
+                el.textContent = bucket.live.text;
+                body.appendChild(el);
+            }
+            body.scrollTop = body.scrollHeight;
+            return;
+        }
+
+        body.classList.remove('presentation-history');
+        const latest = bucket.live
+            ? bucket.live
+            : (bucket.entries.length ? bucket.entries[bucket.entries.length - 1] : null);
+        if (!latest) {
+            const fallback = presentationMode.lastByTarget[speaker]?.[langCode];
+            if (fallback) {
+                body.textContent = fallback;
+                body.classList.remove('placeholder');
+            } else {
+                body.textContent = 'Waiting for translation...';
+                body.classList.add('placeholder');
+            }
+            return;
+        }
+        body.textContent = latest.text;
+        body.classList.remove('placeholder');
+        card.classList.toggle('interim', !!bucket.live);
+        card.classList.toggle('error', !!latest.error);
+    }
+
     function renderPresentationBoard() {
         const board = document.getElementById('presentationBoard');
         if (!board) return;
@@ -6445,38 +6999,23 @@
             const body = document.createElement('div');
             body.className = 'presentation-card-text';
             applyTextLanguage(body, target.code);
-            const last = presentationMode.lastByTarget[speaker]?.[target.code];
-            if (last) {
-                body.textContent = last;
-            } else {
-                body.textContent = 'Waiting for translation...';
-                body.classList.add('placeholder');
-            }
 
             card.appendChild(head);
             card.appendChild(body);
             board.appendChild(card);
+            renderPresentationCardBody(card, speaker, target.code);
         }
     }
 
-    function updatePresentationCard(lang, text, opts = {}) {
+    function updatePresentationCard(lang) {
         if (!presentationMode.active) return;
-        if (!text) return;
         const board = document.getElementById('presentationBoard');
         if (!board) return;
         for (const card of board.querySelectorAll('.presentation-card')) {
             if (card.dataset.lang !== lang) continue;
-            const body = card.querySelector('.presentation-card-text');
-            if (body) {
-                if (body.textContent !== text) {
-                    body.textContent = text;
-                    body.classList.remove('placeholder');
-                    card.classList.add('updating');
-                    setTimeout(() => card.classList.remove('updating'), 160);
-                }
-                card.classList.toggle('interim', !!opts.interim);
-                card.classList.toggle('error', !!opts.error);
-            }
+            renderPresentationCardBody(card, presentationMode.speaker, lang);
+            card.classList.add('updating');
+            setTimeout(() => card.classList.remove('updating'), 160);
             return;
         }
     }
@@ -6593,8 +7132,35 @@
             : `Enable the microphone (${cap(side)} speaker)`;
     }
 
+    function stopAudioOnPresentationExit() {
+        for (const side of ['left', 'right']) {
+            const controller = convMicControllers[side];
+            const inst = convSpeechInstances[side];
+            if (controller && typeof controller.stopListening === 'function' && inst && inst.isListening) {
+                controller.stopListening('presentation-exit');
+            }
+        }
+        try {
+            if (window.speechManager && typeof window.speechManager.stopSpeaking === 'function') {
+                window.speechManager.stopSpeaking();
+            }
+            if (typeof window.speechSynthesis !== 'undefined' && window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+        } catch (_e) {
+            /* ignore TTS cancellation errors */
+        }
+        const micBtn = document.getElementById('presentationMicBtn');
+        if (micBtn) {
+            micBtn.classList.remove('active');
+            micBtn.innerHTML = (window.Icons ? Icons.svg('mic') : '') + ' Enable Mic';
+            micBtn.title = 'Enable the microphone';
+        }
+    }
+
     function exitPresentationMode() {
         const overlay = document.getElementById('presentationOverlay');
+        stopAudioOnPresentationExit();
         presentationMode.active = false;
         presentationFullscreenRequested = false;
         if (overlay) overlay.style.display = 'none';
@@ -6631,16 +7197,16 @@
         if (!clean || clean === 'Translating...') return;
         const speakerSide = destinationSide === 'left' ? 'right' : 'left';
         const langCode = lang || getPanelLanguageCode(destinationSide) || '';
-        if (opts.error || /^Error:/.test(clean)) {
-            if (presentationMode.active && presentationMode.speaker === speakerSide) {
-                updatePresentationCard(langCode, clean, { interim: !!opts.interim, error: true });
-            }
-            return;
-        }
-        const bucket = presentationMode.lastByTarget[speakerSide] || (presentationMode.lastByTarget[speakerSide] = {});
-        bucket[langCode] = clean;
+        if (!langCode) return;
+        const isError = !!opts.error || /^Error:/.test(clean);
+        recordPresentationEntry(speakerSide, langCode, clean, {
+            provisional: !!opts.provisional,
+            interim: !!opts.interim,
+            error: isError,
+            utteranceId: opts.utteranceId || '',
+        });
         if (presentationMode.active && presentationMode.speaker === speakerSide) {
-            updatePresentationCard(langCode, clean, { interim: !!opts.provisional });
+            updatePresentationCard(langCode);
         }
     }
 
@@ -6689,11 +7255,18 @@
         broadcastRequests.set(requestId, { side, lang, isFinal, text, seq });
 
         if (payload.clientSide) {
-            void translateInBrowser({
-                side, text, srcLang, tgtLang: lang,
-                model: model || getProviderModelPreference(provider),
-                live: true, requestId, utteranceId,
-            });
+            if (engine === 'opus_mt') {
+                void translateWithOpusMtInBrowser({
+                    side, text, srcLang, tgtLang: lang,
+                    live: true, requestId, utteranceId,
+                });
+            } else {
+                void translateInBrowser({
+                    side, text, srcLang, tgtLang: lang,
+                    model: model || getProviderModelPreference(provider),
+                    live: true, requestId, utteranceId,
+                });
+            }
             return;
         }
 
@@ -6721,14 +7294,21 @@
     async function handleBroadcastTranslation(entry, data) {
         const targetState = setBroadcastState(entry.side, entry.lang);
         let effectiveResult = data;
-        if (!effectiveResult.success && !effectiveResult.interim) {
-            const srcLang = effectiveResult.source_language
-                || document.getElementById(`conv${cap(entry.side)}Lang`)?.value || 'auto';
-            const fallback = await translateWithEdgeFallback(
-                effectiveResult.original_text || entry.text || '', srcLang, entry.lang
+        if (!effectiveResult.success && !effectiveResult.interim && !String(effectiveResult.engine || '').startsWith('opus_mt')) {
+            const opusFallback = await tryOpusMtFallbackForPanel(
+                entry.side, effectiveResult.original_text || entry.text || '', entry.lang
             );
-            if (fallback.success) {
-                effectiveResult = { ...effectiveResult, ...fallback, success: true };
+            if (opusFallback.success) {
+                effectiveResult = { ...effectiveResult, ...opusFallback, success: true };
+            } else {
+                const srcLang = effectiveResult.source_language
+                    || document.getElementById(`conv${cap(entry.side)}Lang`)?.value || 'auto';
+                const fallback = await translateWithEdgeFallback(
+                    effectiveResult.original_text || entry.text || '', srcLang, entry.lang
+                );
+                if (fallback.success) {
+                    effectiveResult = { ...effectiveResult, ...fallback, success: true };
+                }
             }
         }
 
@@ -6744,24 +7324,21 @@
         const seqKey = `${entry.side}:${lang}`;
         const isStale = entry.seq < (broadcastLatestSeq[seqKey] || 0);
         if (!isStale) {
-            if (effectiveResult.success) {
-                const bucket = presentationMode.lastByTarget[entry.side]
-                    || (presentationMode.lastByTarget[entry.side] = {});
-                if (text) bucket[lang] = text;
-                if (!effectiveResult.interim) {
-                    pushContextEntry(
-                        effectiveResult.original_text || entry.text || '',
-                        text,
-                        effectiveResult.source_language || '',
-                        effectiveResult.target_language || lang
-                    );
-                }
+            recordPresentationEntry(entry.side, lang, text, {
+                interim: !!effectiveResult.interim,
+                error: !effectiveResult.success,
+                utteranceId: effectiveResult.utterance_id || '',
+            });
+            if (effectiveResult.success && !effectiveResult.interim) {
+                pushContextEntry(
+                    effectiveResult.original_text || entry.text || '',
+                    text,
+                    effectiveResult.source_language || '',
+                    effectiveResult.target_language || lang
+                );
             }
             if (presentationMode.active && presentationMode.speaker === entry.side) {
-                updatePresentationCard(lang, text, {
-                    interim: !!effectiveResult.interim,
-                    error: !effectiveResult.success,
-                });
+                updatePresentationCard(lang);
             }
         }
 

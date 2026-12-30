@@ -9,12 +9,15 @@ A self-hosted real-time translation web application with speech-to-text, virtual
 ## Features
 
 - **Text Translation** – Default uses LibreTranslate Framework to Translate between 37+ languages with auto-detection
-- **Dual Engine** – LibreTranslate (Argos, self-hosted, offline) + Optional LLM providers (OpenAI, Anthropic, Google Gemini, Meta AI, Ollama, LM Studio, DeepSeek, Cohere, Groq, Grok, Mistral, Perplexity)
+- **Dual Engine** – LibreTranslate (Argos, self-hosted, offline) + Optional LLM providers (OpenAI, Anthropic, Google Gemini, Meta AI, Ollama, LM Studio, WebLLM in-browser on WebGPU, DeepSeek, Cohere, Groq, Grok, Mistral, Perplexity)
 - **Live Conversation Mode** – Dual-panel real-time translation with per-panel language and microphone selection
 - **Speech-to-Text** – Web Speech API (browser-native) + optional Whisper (server-side via faster-whisper) + optional AI provider STT (for supported providers/models)
 - **Custom Glossaries** – Create term glossaries for consistent translations
-- **Session Management** – Auto-save conversation history with export
-- **Docker Deployment** – Single `docker compose up`
+- **Language** – Built-in interface language picker (header + Settings, marked with a language icon) with 13 languages: English, Spanish, French, German, Portuguese, Italian, Russian, Ukrainian, Chinese, Japanese, Korean, Arabic, and Hindi
+- **Pronunciation Guides** – Optional romaji / pinyin / romanization readings under messages in non-Latin scripts, generated with LLM translations and with a local fallback for Japanese Kanji and kana (romaji), Chinese (pinyin), Korean, Cyrillic and Greek
+- **Session Management** – Auto-save conversations, keep raw exports, generate AI summaries, and create separate AI-cleaned transcript exports
+- **Docker Deployment** – Single `docker compose up`, with an installable PWA that works offline and updates from your self-hosted server
+- **PWA / Offline App** – Install from the header menu; cached app shell opens without internet and checks your server for updates when reachable
 
 ## Quick Start
 

@@ -15,6 +15,7 @@ import hmac
 import hashlib
 import json
 import logging
+import mimetypes
 import socket
 import uuid
 import secrets
@@ -69,6 +70,12 @@ import webllm_models
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 
+# Ensure ES module workers and WebAssembly binaries always receive the MIME
+# types browsers require (Windows registries can map .mjs to text/plain and
+# .wasm to application/octet-stream).
+mimetypes.add_type('application/wasm', '.wasm')
+mimetypes.add_type('application/javascript', '.mjs')
+
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or os.urandom(32).hex()
 
 MAX_UPLOAD_MB = int(os.environ.get('MAX_UPLOAD_MB', '25'))
@@ -79,7 +86,7 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
 # cache-first, so the version tags asset URLs in the templates AND rotates the
 # service worker cache name (see the /sw.js route). Without a bump, browsers
 # keep serving the previous scripts after a rebuild.
-ASSET_VERSION = os.environ.get('ASSET_VERSION') or '1.3.16'
+ASSET_VERSION = os.environ.get('ASSET_VERSION') or '1.3.22'
 
 # How often an installed PWA checks the server that served it for a new
 # service worker / app-shell version. The initial load, visibility changes and

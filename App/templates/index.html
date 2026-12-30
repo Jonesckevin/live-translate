@@ -57,16 +57,16 @@
             <div class="ui-language-picker" data-ui-language-picker></div>
             <button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle menu" aria-expanded="false" aria-controls="headerMenu" title="Menu"><span data-icon="menu" data-icon-size="20"></span></button>
             <nav class="header-menu" id="headerMenu" aria-label="Main menu">
-                <label class="header-toggle">
+                <label class="header-toggle" title="Auto-Correct – only works when LLMs are connected and selected in the options">
                     <input type="checkbox" id="aiAutoCorrectHeader" title="Only works when LLMs are connected and selected in the options" />
-                    <span class="toggle-label"><span data-icon="sparkles"></span> Auto-Correct</span>
+                    <span class="toggle-label"><span data-icon="sparkles"></span><span class="btn-label">Auto-Correct</span></span>
                 </label>
                 <div id="authHeader" class="auth-header" style="display:none;"></div>
-                <button class="btn-secondary" id="openPresentationMode" title="Present the translated output on a fullscreen display for a wider audience"><span data-icon="present"></span> Present</button>
-                <button class="btn-secondary" id="openGlossaryModal" title="View the glossary"><span data-icon="book"></span> Glossary</button>
-                <button class="btn-secondary" id="openSettingsModal"><span data-icon="settings"></span> Settings</button>
-                <button class="btn-secondary" id="pwaInstallBtn" type="button" hidden title="Install Live Translate as an app. Works offline and updates from this server when reachable." aria-label="Install Live Translate app"><span data-icon="download"></span> Install app</button>
-                <button class="btn-secondary" id="pwaUpdateBtn" type="button" hidden title="A newer version is available from this server – click to update." aria-label="Update Live Translate app"><span data-icon="refresh"></span> Update app</button>
+                <button class="btn-secondary" id="openPresentationMode" title="Present the translated output on a fullscreen display for a wider audience" aria-label="Present"><span data-icon="present"></span><span class="btn-label">Present</span></button>
+                <button class="btn-secondary" id="openGlossaryModal" title="View the glossary" aria-label="Glossary"><span data-icon="book"></span><span class="btn-label">Glossary</span></button>
+                <button class="btn-secondary" id="openSettingsModal" title="Settings" aria-label="Settings"><span data-icon="settings"></span><span class="btn-label">Settings</span></button>
+                <button class="btn-secondary" id="pwaInstallBtn" type="button" hidden title="Install Live Translate as an app. Works offline and updates from this server when reachable." aria-label="Install Live Translate app"><span data-icon="download"></span><span class="btn-label">Install app</span></button>
+                <button class="btn-secondary" id="pwaUpdateBtn" type="button" hidden title="A newer version is available from this server – click to update." aria-label="Update Live Translate app"><span data-icon="refresh"></span><span class="btn-label">Update app</span></button>
             </nav>
         </div>
     </header>
@@ -240,35 +240,39 @@
             <div class="app-modal-body">
             <div class="settings-grid">
                 
-                <div class="settings-reset-row">
-                    <button class="btn-danger" id="resetSettingsBtn">
-                        <span data-icon="refresh"></span> Reset All Settings to Defaults
-                    </button>
-                    <span class="settings-reset-info">This will reset all your preferences, API keys, and voice settings.</span>
-                </div>
-
                 <div class="settings-card settings-card-language">
-                    <div class="section-title-inline section-title-card">
-                        <h3>Interface Language</h3>
-                    </div>
-                    <p class="settings-desc">Choose the language used for buttons, menus, and settings.</p>
-                    <div class="setting-row">
-                        <label>Language</label>
-                        <div class="ui-language-picker" data-ui-language-picker></div>
-                    </div>
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <span data-icon="language" data-icon-size="16"></span>
+                                <h3>Interface Language</h3>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
+                            <p class="settings-desc">Choose the language used for buttons, menus, and settings.</p>
+                            <div class="ui-language-picker ui-language-picker-list" data-ui-language-picker="list"></div>
+                        </div>
+                    </details>
                 </div>
 
-                
-                <div class="settings-card">
-                    <div class="section-title-inline section-title-card">
-                        <h3>Translation</h3>
-                        <button class="help-icon-btn" data-help-topic="conversation" title="Translation help" aria-label="Translation help">?</button>
-                    </div>
+                <div class="settings-col">
+                <div class="settings-card" id="settingsCardTranslation">
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <h3>Translation</h3>
+                                <button class="help-icon-btn" data-help-topic="conversation" title="Translation help" aria-label="Translation help">?</button>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
                     <p class="settings-desc">Set default translation engine once for both conversation sides.</p>
                     <div class="setting-row">
                         <label>Engine</label>
                         <select id="convEngine">
                             <option value="libretranslate">LibreTranslate</option>
+                            <option value="opus_mt">Offline NMT (OPUS-MT · In-browser)</option>
                             <option value="llm">AI / LLM</option>
                         </select>
                     </div>
@@ -304,6 +308,30 @@
                             <div class="webllm-progress-bar" id="webllmProgressBar"></div>
                         </div>
                         <p class="settings-help-inline" id="webllmProgressText"></p>
+                    </div>
+                    <div class="webllm-panel" id="opusMtPanel" style="display:none;">
+                        <div class="webllm-head">
+                            <span class="webllm-title">In-browser NMT (OPUS-MT)</span>
+                            <span class="webllm-badge" id="opusMtSupport">checking WASM…</span>
+                        </div>
+                        <p class="settings-help-inline" id="opusMtHint">
+                            Runs on CPU (WASM) on all devices – no GPU or server required. Downloaded pairs
+                            work offline and automatically back up LibreTranslate when the server is unreachable.
+                        </p>
+                        <div class="setting-row gguf-model-row">
+                            <label for="opusMtPair">Language pair</label>
+                            <select id="opusMtPair"></select>
+                        </div>
+                        <div class="webllm-actions">
+                            <span class="webllm-state" id="opusMtState">Not downloaded</span>
+                            <button class="btn-secondary" id="opusMtDownload" type="button">Download pair</button>
+                            <button class="btn-secondary" id="opusMtUnload" type="button">Unload</button>
+                            <button class="btn-secondary" id="opusMtDelete" type="button">Delete pair</button>
+                        </div>
+                        <div class="webllm-progress" id="opusMtProgressWrap" hidden>
+                            <div class="webllm-progress-bar" id="opusMtProgressBar"></div>
+                        </div>
+                        <p class="settings-help-inline" id="opusMtProgressText"></p>
                     </div>
                     <div class="webllm-panel ollama-panel" id="ollamaPanel" style="display:none;">
                         <div class="webllm-head">
@@ -402,35 +430,20 @@
                         </select>
                     </div>
                     <p class="settings-help-inline">Conversation memory and glossary handling apply to AI / LLM engines. LibreTranslate is stateless and uses term substitution only. Pronunciation guides are generated with AI / LLM translations, with a local fallback for Japanese kana, Korean, Cyrillic and Greek.</p>
+                        </div>
+                    </details>
                 </div>
 
-                
-                <div class="settings-card settings-card-full">
-                    <div class="section-title-inline section-title-card">
-                        <h3>AI / LLM Providers &amp; API Keys</h3>
-                        <button class="help-icon-btn" data-help-topic="providers" title="Provider help" aria-label="Provider help">?</button>
-                    </div>
-                    <p class="settings-desc">Configure provider connectivity and keys in one place. Save and Test are grouped per provider.</p>
-                    <div class="setting-row provider-priority-row">
-                        <label>API Key Priority</label>
-                        <select id="apiKeyPriority">
-                            <option value="client">User API key first</option>
-                            <option value="server">Server API key first</option>
-                        </select>
-                    </div>
-                    <div class="settings-storage-info" id="storageInfo">
-                        <span id="storageLocation">Storage: Loading...</span>
-                        <button class="help-icon-btn" id="storageInfoBtn" title="Where are API keys stored?" aria-label="Storage location help">?</button>
-                    </div>
-                    <div class="provider-config-list" id="providerConfigList"></div>
-                </div>
-
-                
                 <div class="settings-card">
-                    <div class="section-title-inline section-title-card">
-                        <h3>Speech Settings</h3>
-                        <button class="help-icon-btn" data-help-topic="speech" title="Speech settings help" aria-label="Speech settings help">?</button>
-                    </div>
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <h3>Speech Settings</h3>
+                                <button class="help-icon-btn" data-help-topic="speech" title="Speech settings help" aria-label="Speech settings help">?</button>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
                     <p class="settings-desc">Configure speech-to-text engine and options.</p>
                     <div class="setting-row">
                         <label title="Selects the speech-to-text recognition engine. Browser: recognised on your device when the browser supports it (no audio leaves the machine) and otherwise uses the browser vendor's online service. Server-side: local Whisper, works offline, less fluent live updates. Cloud: highest accuracy, highest privacy cost.">STT Engine</label>
@@ -497,15 +510,70 @@
                         <input type="checkbox" id="sttDiarization" />
                     </div>
                     <p class="settings-help-inline">Diarization needs a diarizing STT model (for example <code>gpt-4o-transcribe-diarize</code>) and the server flag <code>STT_DIARIZATION_ENABLED</code>. Live two-panel conversations never need it: each panel uses its own microphone, so the speaker is already known.</p>
+                        </div>
+                    </details>
+                </div>
                 </div>
 
-                
+                <div class="settings-col">
+                <div class="settings-card">
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <h3>AI / LLM Providers &amp; API Keys</h3>
+                                <button class="help-icon-btn" data-help-topic="providers" title="Provider help" aria-label="Provider help">?</button>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
+                            <p class="settings-desc">Configure provider connectivity and keys in one place. Save and Test are grouped per provider.</p>
+                            <div class="setting-row provider-priority-row">
+                                <label>API Key Priority</label>
+                                <select id="apiKeyPriority">
+                                    <option value="client">User API key first</option>
+                                    <option value="server">Server API key first</option>
+                                </select>
+                            </div>
+                            <div class="settings-storage-info" id="storageInfo">
+                                <span id="storageLocation">Storage: Loading...</span>
+                                <button class="help-icon-btn" id="storageInfoBtn" title="Where are API keys stored?" aria-label="Storage location help">?</button>
+                            </div>
+                            <div class="provider-config-list" id="providerConfigList"></div>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="settings-card">
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <h3>Glossaries</h3>
+                                <button class="help-icon-btn" data-help-topic="glossaries" title="Glossary help" aria-label="Glossary help">?</button>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
+                            <p class="settings-desc">Glossaries force preferred terminology so translations stay consistent across messages and sessions.</p>
+                            <p class="settings-help-inline">Use the Glossary button in the header to view, search, add, and export concept glossaries.</p>
+                            <div class="glossary-list" id="glossaryList"></div>
+                            <div class="glossary-viewer-actions" style="margin-top:0.75rem;">
+                                <button class="btn-secondary" id="openGlossaryModalBtn" title="Open the glossary viewer"><span data-icon="book"></span> View Glossary</button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
                 <!-- Screen reader / accessibility -->
                 <div class="settings-card">
-                    <div class="section-title-inline section-title-card">
-                        <h3>Accessibility &amp; Screen Readers</h3>
-                        <button class="help-icon-btn" data-help-topic="accessibility" title="Accessibility help" aria-label="Accessibility help">?</button>
-                    </div>
+                    <details class="settings-card-details" open>
+                        <summary class="settings-card-header">
+                            <div class="section-title-inline section-title-card">
+                                <h3>Accessibility &amp; Screen Readers</h3>
+                                <button class="help-icon-btn" data-help-topic="accessibility" title="Accessibility help" aria-label="Accessibility help">?</button>
+                            </div>
+                            <span class="settings-card-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="settings-card-body">
                     <p class="settings-desc">Announce conversation activity for screen readers. Every option below is off by default &mdash; enable only the ones you want.</p>
                     <div class="setting-row">
                         <label for="a11yAnnounceTranslations" title="Speak each finished translation. Interim word-by-word updates are never announced, so you only hear each utterance once, when it is final.">Announce new translations</label>
@@ -524,19 +592,16 @@
                         <input type="checkbox" id="a11yAnnounceToasts" />
                     </div>
                     <p class="settings-help-inline">These use your screen reader's own voice. The Playback Voice settings above are separate: if Auto-speak translations is also on, each translation is read twice.</p>
+                        </div>
+                    </details>
+                </div>
                 </div>
 
-                <div class="settings-card">
-                    <div class="section-title-inline section-title-card">
-                        <h3>Glossaries</h3>
-                        <button class="help-icon-btn" data-help-topic="glossaries" title="Glossary help" aria-label="Glossary help">?</button>
-                    </div>
-                    <p class="settings-desc">Glossaries force preferred terminology so translations stay consistent across messages and sessions.</p>
-                    <p class="settings-help-inline">Use the Glossary button in the header to view, search, add, and export concept glossaries.</p>
-                    <div class="glossary-list" id="glossaryList"></div>
-                    <div class="glossary-viewer-actions" style="margin-top:0.75rem;">
-                        <button class="btn-secondary" id="openGlossaryModalBtn" title="Open the glossary viewer"><span data-icon="book"></span> View Glossary</button>
-                    </div>
+                <div class="settings-reset-row">
+                    <button class="btn-danger" id="resetSettingsBtn">
+                        <span data-icon="refresh"></span> Reset All Settings to Defaults
+                    </button>
+                    <span class="settings-reset-info">This will reset all your preferences, API keys, and voice settings.</span>
                 </div>
             </div>
             </div>
@@ -646,6 +711,10 @@
                     <button class="presentation-panel-btn" id="presentationSpeakerRight" data-speaker="right">Right speaker</button>
                 </div>
                 <button class="btn-secondary presentation-mic-btn" id="presentationMicBtn" title="Enable the microphone"><span data-icon="mic"></span> Enable Mic</button>
+                <label class="presentation-mode-toggle" title="Replace the board with only the latest translation instead of scrolling history">
+                    <input type="checkbox" id="presentationSingleToggle" />
+                    <span>Latest only</span>
+                </label>
             </div>
             <button class="btn-secondary" id="presentationExit"><span data-icon="close"></span> Exit</button>
         </div>
@@ -666,6 +735,7 @@
     <script src="/static/speech-manager.js?v={{ asset_version }}"></script>
     <script src="/static/keyboard-manager.js?v={{ asset_version }}"></script>
     <script src="/static/webllm.js?v={{ asset_version }}"></script>
+    <script src="/static/opus-mt.js?v={{ asset_version }}"></script>
     <script src="/static/app.js?v={{ asset_version }}"></script>
     <script src="/static/auth-widget.js?v={{ asset_version }}"></script>
 </body>

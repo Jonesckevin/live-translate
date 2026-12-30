@@ -34,10 +34,12 @@ const PRECACHE_URLS = [
   '/static/keyboard-manager.js?v=__ASSET_VERSION__',
   '/static/live-view.js?v=__ASSET_VERSION__',
   '/static/speech-manager.js?v=__ASSET_VERSION__',
-  // The WebLLM wrapper is small and always loaded; the ~6 MB runtime under
-  // /static/vendor/webllm/ is cached on first use instead, so users who never
-  // choose the in-browser provider do not pay for it.
+  // The WebLLM and OPUS-MT wrappers are small and always loaded; their
+  // vendored runtimes under /static/vendor/ are cached on first use instead,
+  // so users who never choose an in-browser engine do not pay for them.
   '/static/webllm.js?v=__ASSET_VERSION__',
+  '/static/opus-mt.js?v=__ASSET_VERSION__',
+  '/static/opus-mt-worker.js?v=__ASSET_VERSION__',
   '/static/manifest.json?v=__ASSET_VERSION__',
   '/static/icons/apple-touch-icon.png?v=__ASSET_VERSION__',
   '/static/icons/icon-192.png?v=__ASSET_VERSION__',
